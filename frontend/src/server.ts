@@ -4,6 +4,7 @@ import {
   isMainModule,
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
+import { isDevMode } from '@angular/core';
 import express from 'express';
 import compression from 'compression';
 import { dirname, resolve } from 'node:path';
@@ -54,7 +55,9 @@ export function app(): express.Express {
 
   // The only language redirect: `/` goes to the language in the `lang` cookie (set by the switcher), else
   // the best Accept-Language match. English is served at `/` itself. Deep links are never redirected.
+  // Not on the dev server: it builds one language only, at `/`, and `/fr/` and the others are 404s there.
   server.get('/', (req, res, next) => {
+    if (isDevMode()) return next();
     res.setHeader('Vary', HOME_VARY);
     const query = req.originalUrl.indexOf('?');
     const target = homeRedirect(req.headers.cookie, req.headers['accept-language'], query < 0 ? '' : req.originalUrl.slice(query));
