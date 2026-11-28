@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectionStrategy, PLATFORM_ID, inject, afterNextRender, HostListener, ViewEncapsulation, NgZone } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectionStrategy, PLATFORM_ID, inject, afterNextRender, ViewEncapsulation, NgZone } from '@angular/core';
 
 import { isPlatformBrowser } from '@angular/common';
 import { ScoreApiInfo } from '../../../core/api/model/scoreApiInfo';
@@ -6,6 +6,19 @@ import { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 import { PlayerService } from '../../service/player.service';
 import { applyMidiRepeatConventions } from '../../service/midi-repeat-conventions';
 import { DEFAULT_OSMD_OPTIONS, PAGE_LEFT_MARGIN, PAGE_RIGHT_MARGIN, SHEET_MAXIMUM_WIDTH } from './osmd.config';
+
+/**
+ * OSMD that reports each render(): a render draws a new cursor (the old one is hidden), also the one OSMD does by
+ * itself on a resize (autoResize, after a delay). The player moving the old one showed no cursor after a fullscreen.
+ */
+class RenderReportingOsmd extends OpenSheetMusicDisplay {
+    onRender?: () => void;
+
+    override render(): void {
+        super.render();
+        this.onRender?.();
+    }
+}
 
 @Component({
     selector: 'app-osmd',
@@ -88,7 +101,13 @@ export class OsmdComponent implements OnInit, OnDestroy {
         this.loadingChange.emit(true);
         this.error = null;
 
-        this.osmd = new OpenSheetMusicDisplay(this.osmdContainer.nativeElement);
+        const osmd = new RenderReportingOsmd(this.osmdContainer.nativeElement);
+        // The new drawing: its cursor to the player, the fingering & harmony texts hidden again if they are
+        osmd.onRender = () => {
+            this.applyFingeringAndHarmonyVisibility();
+            this.recalculateCursorPosition();
+        };
+        this.osmd = osmd;
         this.osmd.EngravingRules.SheetMaximumWidth = SHEET_MAXIMUM_WIDTH;
         this.osmd.EngravingRules.PageLeftMargin = PAGE_LEFT_MARGIN;
         this.osmd.EngravingRules.PageRightMargin = PAGE_RIGHT_MARGIN;
@@ -115,8 +134,6 @@ export class OsmdComponent implements OnInit, OnDestroy {
                 if (!this.osmd?.cursors?.[0] || !this.osmd.GraphicSheet) {
                     return;
                 }
-                this.applyFingeringAndHarmonyVisibility();
-                this.recalculateCursorPosition();
                 await this.playerService.setOsmd(this.osmd);
 
                 this.ngZone.run(() => {
@@ -156,9 +173,9 @@ export class OsmdComponent implements OnInit, OnDestroy {
             const cursor = this.osmd.cursors?.[0];
             cursor?.show();
             cursor?.update();
+        } else {
+            this.applyFingeringAndHarmonyVisibility();
         }
-        this.applyFingeringAndHarmonyVisibility();
-        this.recalculateCursorPosition();
         return true;
     }
 
@@ -167,12 +184,6 @@ export class OsmdComponent implements OnInit, OnDestroy {
         const display = this.hideFingeringAndHarmony ? 'none' : '';
         (this.osmdContainer.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.vf-text')
             .forEach(el => el.style.display = display);
-    }
-
-    @HostListener('window:resize', ['$event'])
-    onResize(event: Event) {
-        this.recalculateCursorPosition();
-
     }
 
     /**
