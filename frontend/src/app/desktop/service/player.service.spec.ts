@@ -90,9 +90,16 @@ describe('PlayerService', () => {
       const cfg = load();
       expect(cfg.midi!.tracks).toHaveLength(2);
       expect(cfg.accompaniment!.tracks).toHaveLength(0);
-      expect(cfg.maxStaveCount).toBe(2); // index of the last bar
+      expect(cfg.maxStaveCount).toBe(3); // the last chord, on bar 3's downbeat, is in bar 3
       expect(cfg.scoreRange).toEqual([0, 3]); // all 3 bars
       expect(player.duration).toBeCloseTo(6); // 3 bars of 4/4 at 120 BPM
+    });
+
+    it('counts the bar of a last note that starts after the downbeat', () => {
+      const score = [...SIMPLE_SCORE.slice(0, 2), { treble: ['r:2', 'C5+E5+G5:2'], bass: ['C3:4'] }];
+      const cfg = player.preconfigurePlayConfiguration({} as never, config(), scoreMidi(score));
+      expect(cfg.maxStaveCount).toBe(3);
+      expect(cfg.scoreRange).toEqual([0, 3]);
     });
 
     it('keeps other instruments as accompaniment', () => {

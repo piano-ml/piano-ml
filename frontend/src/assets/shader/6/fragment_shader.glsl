@@ -1,7 +1,6 @@
 precision mediump float;
 uniform vec2 iResolution;
 uniform float iTime;
-uniform sampler2D iChannel0;
   /* Shading constants */
   /* --------------------- */
   const vec3 LP = vec3(0, 0, 0);  // light position
@@ -17,8 +16,9 @@ uniform sampler2D iChannel0;
   const float FS = .3;                    // fresnel strength
   /* Raymarching constants */
   /* --------------------- */
-  const float MAX_TRACE_DISTANCE = 50.;             // max trace distance
-  const float INTERSECTION_PRECISION = 0.0001;       // precision of the intersection
+  const float FOG_DISTANCE = 50.;                    // the fog is total at this distance
+  const float MAX_TRACE_DISTANCE = 35.;             // max trace distance: beyond, the fog leaves under 5% of a surface
+  const float INTERSECTION_PRECISION = 0.0001;       // precision of the intersection (the shading counts the steps: looser, it flickered)
   const int NUM_OF_TRACE_STEPS = 256;               // max number of trace steps
   const float STEP_MULTIPLIER = 1.;                 // the step mutliplier - ie, how much further to progress on each step
   
@@ -147,13 +147,14 @@ struct Model {
   // I *think* I borrowed this from Shane, but probably orginally comes from IQ. 
   // Calculates the normal by taking a very small distance,
   // remapping the function, and getting normal for that
+  // Tetrahedron technique (IQ, https://iquilezles.org/articles/normalsSDF): 4 evaluations instead of 6
   vec3 calcNormal( in vec3 pos ){
-    vec3 eps = vec3( 0.001, 0.0, 0.0 );
-    vec3 nor = vec3(
-      map(pos+eps.xyy).dist - map(pos-eps.xyy).dist,
-      map(pos+eps.yxy).dist - map(pos-eps.yxy).dist,
-      map(pos+eps.yyx).dist - map(pos-eps.yyx).dist );
-    return normalize(nor);
+    vec2 e = vec2(1., -1.) * 0.5773 * 0.001;
+    return normalize(
+      e.xyy * map(pos + e.xyy).dist +
+      e.yyx * map(pos + e.yyx).dist +
+      e.yxy * map(pos + e.yxy).dist +
+      e.xxx * map(pos + e.xxx).dist );
   }
   
   //--------------------------------
@@ -192,17 +193,6 @@ struct Model {
    * Soft shadows and AO curtesy of Inigo Quilez
    * https://iquilezles.org/articles/rmshadows
   */
-  float softshadow( in vec3 ro, in vec3 rd, in float mint, in float tmax ) {
-    float res = 1.0;
-    float t = mint;
-    for( int i=0; i<16; i++ ) {
-      float h = map( ro + rd*t ).dist;
-      res = min( res, 8.0*h/t );
-      t += clamp( h, 0.02, 0.10 );
-      if( h<0.001 || t>tmax ) break;
-    }
-    return clamp( res, 0.0, 1.0 );
-  }
   float AO( in vec3 pos, in vec3 nor ) {
     float occ = 0.0;
     float sca = 1.0;
@@ -245,19 +235,16 @@ struct Model {
     colour = mix(colourB, colour, pow(length(pp), 2.)/1.5);
     vec3 bg = colour;
 
+    // A ray that hit nothing is all fog: no surface to shade
+    if (surface.id >= 0.) {
       vec3 surfaceNormal = calcNormal( surface.position );
       vec3 ref = reflect(cam.rd, surfaceNormal);
-      colour = surfaceNormal;
-      vec3 pos = surface.position;
-      
-      vec3 col = surface.colour;
-      
-      colour = shade(col, pos, surfaceNormal, ref, cam);
-    
-    
-    float sceneLength = length(cam.ro - surface.position);
-    float fog = smoothstep(MAX_TRACE_DISTANCE, -3., sceneLength);
-    colour = mix(bg, colour, pow(fog, 2.));
+      colour = shade(surface.colour, surface.position, surfaceNormal, ref, cam);
+
+      float sceneLength = length(cam.ro - surface.position);
+      float fog = smoothstep(FOG_DISTANCE, -3., sceneLength);
+      colour = mix(bg, colour, pow(fog, 2.));
+    }
     
     
     colour *= clamp(1./(surface.steps*.02), .2, 10.);
@@ -282,9 +269,8 @@ struct Model {
     
     vec3 r = render(surface, cam, uv);
     
-    c = texture2D(iChannel0, f/iResolution.xy) * .8;
-    vec4 c2 = vec4(r,1);
-    c = clamp(mix(c+c2, c2*2., clamp(surface.len*.05, 0., 1.)), vec4(0.), vec4(1));
+    // Brighter with the depth (iChannel0, the previous frame on Shadertoy, is not bound here: it read black)
+    c = vec4(clamp(r * (1. + clamp(surface.len*.05, 0., 1.)), 0., 1.), 1.);
   }
 
 

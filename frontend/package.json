@@ -3,7 +3,8 @@
   "version": "2.0.3",
   "scripts": {
     "ng": "ng",
-    "start": "BASE_PATH='http://localhost:8080' ng serve",
+    "start": "BASE_PATH='http://localhost:8080' ng serve --host 0.0.0.0",
+    "start-lan": "BASE_PATH='http://localhost:8080' ng serve --host 0.0.0.0 --ssl",
     "start-remote": "BASE_PATH='https://api.pianoml.org' ng serve --host 0.0.0.0",
     "prebuild-common": "npm run generate:api && npm run coach:tools && node scripts/generate-version.js && npm run shaders:manifest && npm run i18n:generate",
     "build": "ng build --no-prerender",

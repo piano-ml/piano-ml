@@ -12,6 +12,12 @@ interface ShaderManifest {
   }>;
 }
 
+/**
+ * The drawing buffer's size relative to the canvas's displayed size: the shader raymarches every pixel, and at
+ * 3/4 size it does about half the work (at half size, the fine detail shimmered). CSS scales the picture up.
+ */
+export const RENDER_SCALE = 0.75;
+
 interface ShaderSet {
   fragment: string;
   vertex: string;
@@ -159,12 +165,9 @@ export class HomeglComponent implements AfterViewInit, OnDestroy {
   selectRandomShader(): void {
 
     // Exclude shader 4 too heavy
-    const filteredShaders = this.availableShaders
-    .filter(s => s.index !== 4)
-    .filter(s => s.index == 6);
+    const filteredShaders = this.availableShaders.filter(s => s.index !== 4);
     if (filteredShaders.length > 0) {
       const randomIndex = Math.floor(Math.random() * filteredShaders.length);
-      //const randomIndex=5;
       this.selectedShader = filteredShaders[randomIndex];
         console.log(`🔍 Loading shader ${this.selectedShader.index} ${this.selectedShader.name}...`);
     }
@@ -246,7 +249,12 @@ export class HomeglComponent implements AfterViewInit, OnDestroy {
     }
 
     try {
-      const glContext = this.canvas.nativeElement.getContext('webgl');
+      const glContext = this.canvas.nativeElement.getContext('webgl', {
+        // A full-screen quad: no multisampling nor depth buffer to fill, no blending with the page
+        antialias: false,
+        depth: false,
+        alpha: false,
+      });
       if (!glContext) {
         throw new Error('Unable to initialize WebGL. Your browser or machine may not support it.');
       }
@@ -312,8 +320,6 @@ export class HomeglComponent implements AfterViewInit, OnDestroy {
     this.gl.enableVertexAttribArray(this.inPos);
     this.gl.vertexAttribPointer(this.inPos, 2, this.gl.FLOAT, false, 0, 0);
 
-    this.gl.enable(this.gl.DEPTH_TEST);
-    this.gl.clearColor(0.0, 0.0, 0.0, 1.0);
 
     if (this.isBrowser) {
       window.onresize = this.resize;
@@ -331,9 +337,10 @@ export class HomeglComponent implements AfterViewInit, OnDestroy {
     if (!this.isBrowser || !this.canvas) {
       return;
     }
-    const vp_size = [window.innerWidth, window.innerHeight];
-    this.canvas.nativeElement.width = vp_size[0];
-    this.canvas.nativeElement.height = vp_size[1];
+    // The drawing buffer in the canvas's proportions, so the picture is not stretched
+    const canvas = this.canvas.nativeElement;
+    canvas.width = Math.round(canvas.clientWidth * RENDER_SCALE);
+    canvas.height = Math.round(canvas.clientHeight * RENDER_SCALE);
   }
 
 
@@ -343,7 +350,7 @@ export class HomeglComponent implements AfterViewInit, OnDestroy {
       return
     }
     this.gl.viewport(0, 0, this.canvas.nativeElement.width, this.canvas.nativeElement.height);
-    this.gl.clear(this.gl.COLOR_BUFFER_BIT | this.gl.DEPTH_BUFFER_BIT);
+    // No clear: the quad covers every pixel
     this.gl.uniform1f(this.iTimeLocation, deltaMS / 1000.0);
 
     this.gl.uniform2f(this.iResolution, this.canvas.nativeElement.width, this.canvas.nativeElement.height);

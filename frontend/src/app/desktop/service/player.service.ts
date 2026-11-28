@@ -149,11 +149,15 @@ export class PlayerService implements OnDestroy {
     playConfiguration.accompaniment = midiSplit.other;
     playConfiguration.midi = midiSplit.study;
 
-    playConfiguration.maxStaveCount = Math.ceil(Math.max(...midiSplit.study.tracks.map(track =>
-      track.notes.length > 0 ? track.notes[track.notes.length - 1].bars : 0
-    )));
+    // The measure count: the 1-based measure of the last note (`bars` is 0-based). Math.ceil(bars) gave one less
+    // for a last note on a downbeat (bars 25.0, the final chord of Mozart's K. 525 I, in measure 26), and the
+    // workbench's whole-score range, built from this count before the score is rendered, cut that measure off.
+    playConfiguration.maxStaveCount = Math.max(0, ...midiSplit.study.tracks.map(track =>
+      track.notes.length > 0 ? Math.floor(track.notes[track.notes.length - 1].bars) + 1 : 0
+    ));
+    // 0 (the first bar) to the count, exclusive: all the measures (calculateStartTime() takes 0 as the first bar)
     playConfiguration.scoreRange[0] = 0;
-    playConfiguration.scoreRange[1] = playConfiguration.maxStaveCount + 1;
+    playConfiguration.scoreRange[1] = playConfiguration.maxStaveCount;
     this.playConfiguration = playConfiguration;
     this.reset(playConfiguration);
     return playConfiguration;
