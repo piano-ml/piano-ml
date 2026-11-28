@@ -2,7 +2,7 @@
 import { Injectable, signal, OnDestroy } from "@angular/core";
 import { Midi } from "@tonejs/midi";
 import type { Note as MidiNote, Note } from "@tonejs/midi/dist/Note";
-import { Cursor, Note as OSMDNote, GraphicalNote, VexFlowGraphicalNote, OpenSheetMusicDisplay } from "opensheetmusicdisplay";
+import { Cursor, CursorType, Note as OSMDNote, GraphicalNote, VexFlowGraphicalNote, OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 import { CURSOR_GOOD_COLOR } from "../components/osmd/osmd.config";
 import { OsmdArrayElement } from "../model/model";
 
@@ -132,9 +132,9 @@ export class CursorService implements OnDestroy {
             const moved = this.stepIterator(this.cursor!, link.osmdIndex);
             if (this.isCursorOk(note)) {
                 this.cursor!.CursorOptions.color = CURSOR_GOOD_COLOR;
-                this.cursor!.CursorOptions.type = 4;
+                this.cursor!.CursorOptions.type = CursorType.CurrentAreaLeft;
             } else {
-                this.cursor!.CursorOptions.type = 3; // measure rectangle
+                this.cursor!.CursorOptions.type = CursorType.CurrentArea; // measure rectangle
             }
             if (moved) {
                 this.drawCursor(this.cursor!);
@@ -165,6 +165,7 @@ export class CursorService implements OnDestroy {
         }
         const targetMeasure = Math.max(0, Math.trunc(start - 1));
         this.cursorIndex = 0;
+        cursor.CursorOptions.type = CursorType.CurrentAreaLeft; // the note cursor, even after a missed note
         // The iterator back to the start and on to the target, then one drawing (cursor.reset() drew too)
         cursor.resetIterator();
         this.stepIterator(cursor, this.findCursorIndexForMeasure(targetMeasure));
@@ -223,11 +224,15 @@ export class CursorService implements OnDestroy {
 
             const notesUnderCursor: OSMDNote[] = (iterator.CurrentVoiceEntries ?? []).flatMap(voiceEntry => voiceEntry.Notes ?? []);
             if (notesUnderCursor.length > 0) {
+                // Only the struck notes are expected in the MIDI: the end of a tie, a rest, a grace or cue note sounds
+                // no onset of its own. A tied note's end beside a new chord (m. 18 of Mozart's K. 525 I) kept the
+                // matching one step behind the MIDI to the end of the score, where the cursor missed the last measure.
+                const struckNotes = notesUnderCursor.filter(n => !this.isSkipable(n));
                 osmdArray.push({
                     osmdMeasure: measure,
                     osmdIndex: step,
-                    isSkipable: notesUnderCursor.every(n => this.isSkipable(n)),
-                    osmdPitches: notesUnderCursor
+                    isSkipable: struckNotes.length === 0,
+                    osmdPitches: struckNotes
                         .map(n => n.Pitch?.getHalfTone())
                         .filter((pitch): pitch is number => pitch != null)
                         .map(pitch => pitch + 12), // align octave with midi

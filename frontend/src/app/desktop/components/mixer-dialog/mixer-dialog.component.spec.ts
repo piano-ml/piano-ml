@@ -24,7 +24,7 @@ describe('MixerDialogComponent', () => {
   it('shows the score, the accompaniment and the metronome, at their default levels', async () => {
     await open(true);
     expect(channels()).toEqual(['score', 'accompaniment', 'metronome']);
-    expect(percent('score')).toBe('30 %');
+    expect(percent('score')).toBe('66 %');
     expect(percent('accompaniment')).toBe('100 %');
     expect(percent('metronome')).toBe('30 %');
   });

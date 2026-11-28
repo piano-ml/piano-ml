@@ -57,6 +57,21 @@ describe('CursorService', () => {
       expect(service.midiTicksToOsmdCursorIndex.get(0)?.osmdMeasure).toBe(0);
     });
 
+    it('expects no onset for the end of a tie beside a new chord: every onset stays in its bar (Mozart K. 525 I)', async () => {
+      // The G4 tied over beat 3 sounds once, while the left hand strikes a chord there: expecting the G4 again
+      // took the next G4's onset into that step, and the repeated chords kept the mapping a step behind, up to
+      // the final chord, put in bar 2
+      const score: FixtureMeasure[] = [
+        { treble: ['G4:2~', 'G4', 'G4'], bass: ['G3+B3+D4', 'G3+B3+D4', 'G3+B3+D4', 'G3+B3+D4'] },
+        { treble: ['G4', 'r', 'G4', 'r'], bass: ['G3+B3+D4', 'G3+B3+D4', 'G3+B3+D4', 'G3+B3+D4'] },
+        { treble: ['B4+G5:3', 'r'], bass: ['G2+G3:3', 'r'] },
+      ];
+      await setup(score);
+      for (const ticks of service.sortedMidiTicks) {
+        expect(service.midiTicksToOsmdCursorIndex.get(ticks)?.osmdMeasure, `tick ${ticks}`).toBe(Math.floor(ticks / (4 * PPQ)));
+      }
+    });
+
     it('follows repeats: the second pass maps onto the same bars', async () => {
       const { midi } = await setup(REPEAT_SCORE);
       const first = service.midiTicksToOsmdCursorIndex.get(tickOf(0, 1))!; // bar 1, beat 2, first pass

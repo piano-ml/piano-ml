@@ -351,8 +351,9 @@ hr {
 	@apply fixed inset-0 bg-black/90 flex items-center justify-center z-50;
 }
 
+/* Never taller than the screen (a tablet in landscape): the dialog scrolls instead of being cut off */
 .modal-content {
-	@apply text-neutral-200 bg-zinc-700 rounded-sm p-6  mx-4;
+	@apply text-neutral-200 bg-zinc-700 rounded-sm p-6 mx-4 max-h-[calc(100dvh-2rem)] overflow-y-auto;
 }
 
 /* Router-outlet inserts host element as sibling — make it fill the flex container */

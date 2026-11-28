@@ -14,8 +14,8 @@ export const MIXER_BUSES: readonly MixerBus[] = ['score', 'accompaniment', 'metr
 
 export type MixerLevels = Record<MixerBus, number>;
 
-/** The levels before any change: the app's notes and the metronome low under the student, the accompaniment full. */
-export const DEFAULT_LEVELS: MixerLevels = { score: 0.3, accompaniment: 1, metronome: 0.3 };
+/** The levels before any change: the metronome low under the student, the app's notes clear but under the accompaniment. */
+export const DEFAULT_LEVELS: MixerLevels = { score: 0.66, accompaniment: 1, metronome: 0.3 };
 
 /** Where the levels are kept between visits (JSON of MixerLevels). */
 export const MIXER_STORAGE_KEY = 'mixerLevels';
