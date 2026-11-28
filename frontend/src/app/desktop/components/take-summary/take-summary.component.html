@@ -1,0 +1,34 @@
+@let f = figures();
+@let t = take();
+<div class="take-summary" role="img" [attr.aria-label]="ariaLabel()" [style.--result]="f.flow"
+  [style.--segment]="segmentSeconds() + 's'" [style.--fill]="fillSeconds() + 's'">
+  <svg class="take-ring" viewBox="0 0 100 100" aria-hidden="true">
+    <circle class="take-track" cx="50" cy="50" r="44" pathLength="100" />
+    @for (arc of arcs(); track arc.kind) {
+    <circle class="take-arc" [class]="'take-arc-' + arc.kind" cx="50" cy="50" r="44" pathLength="100"
+      [style.--arc-length]="arc.length" [style.animation-delay]="arc.delay + 's'"
+      [attr.transform]="'rotate(' + arc.rotate + ' 50 50)'" />
+    }
+  </svg>
+
+  <div class="take-center" aria-hidden="true">
+    <div class="take-number"><span class="take-value"></span><span class="take-percent">%</span></div>
+    <div class="take-label">
+      <span i18n="@@takeSummary.flowLabel">flow</span>
+      @if (f.delta !== null) {
+      <span class="take-delta" [class.take-delta-up]="f.delta > 0" [class.take-delta-down]="f.delta < 0">
+        {{ f.deltaText }}
+      </span>
+      }
+    </div>
+    <div class="take-accuracy"><ng-container i18n="@@takeSummary.accuracyLine">Accuracy</ng-container> {{ f.accuracy }} %</div>
+    <div class="take-meta">
+      @if (bpm(); as tempo) {
+      <span class="take-bpm">♩ {{ tempo }}</span>
+      }
+      @if (t.measureStart) {
+      <span><ng-container i18n="@@takeSummary.bars">Bars</ng-container> {{ t.measureStart }}–{{ t.measureEnd }}</span>
+      }
+    </div>
+  </div>
+</div>

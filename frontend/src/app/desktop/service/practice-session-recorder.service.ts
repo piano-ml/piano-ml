@@ -91,6 +91,18 @@ function addCounters(into: AssessCounters, from: AssessCounters): void {
   into.waits += from.waits;
 }
 
+/** The latest of `takes` on the bars of `take`, with its hands, and assessed: what `take` compares with. */
+function previousTakeLike(takes: PracticeTake[], take: PracticeTake): PracticeTake | null {
+  for (let i = takes.length - 1; i >= 0; i--) {
+    const t = takes[i];
+    if (t.notesExpected && t.measureStart === take.measureStart && t.measureEnd === take.measureEnd
+      && t.hands === take.hands) {
+      return t;
+    }
+  }
+  return null;
+}
+
 /** The take's counters, or none when the user played too little for the take to say anything about them. */
 export const assessedTake = (snapshot: AssessSnapshot, maxNotesPlayed = UNASSESSED_MAX_NOTES_PLAYED): AssessSnapshot =>
   snapshot.played <= maxNotesPlayed ? { ...emptyCounters(), measures: [], played: snapshot.played } : snapshot;
@@ -136,6 +148,8 @@ export class PracticeSessionRecorder implements OnDestroy {
    * remote control (issue #414) for immediate feedback.
    */
   readonly lastTake = signal<PracticeTake | null>(null);
+  /** The take before lastTake on the same bars with the same hands, assessed; null when there is none. */
+  readonly previousTake = signal<PracticeTake | null>(null);
 
   private readonly onVisibilityChange = () => {
     if (this.document.visibilityState === 'hidden') {
@@ -157,6 +171,7 @@ export class PracticeSessionRecorder implements OnDestroy {
   setItem(item: PracticeItem | null, measureTotal?: number): void {
     this.endSession('left');
     this.lastTake.set(null);
+    this.previousTake.set(null);
     this.item = item;
     this.measureTotal = measureTotal;
   }
@@ -249,6 +264,7 @@ export class PracticeSessionRecorder implements OnDestroy {
     }
     this.mergeTake(session, take, snapshot);
     const apiTake = this.toApiTake(take, take.activeMs, snapshot, completed);
+    this.previousTake.set(previousTakeLike(session.takes, apiTake));
     if (session.takes.length < MAX_TAKES) {
       session.takes.push(apiTake);
     }

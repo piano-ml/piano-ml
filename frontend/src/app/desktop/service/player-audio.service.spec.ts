@@ -493,7 +493,6 @@ describe('PlayerAudioService', () => {
 
     it('exposes the transport clock and state', () => {
       expect(audio.isPlaying()).toBe(false);
-      expect(audio.getCurrentTime()).toBe(Tone.getTransport().seconds);
       expect(audio.getTransportSeconds()).toBe(Tone.getTransport().seconds);
     });
 

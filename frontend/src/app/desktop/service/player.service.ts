@@ -15,7 +15,7 @@ import { Cursor, GraphicalNote, OpenSheetMusicDisplay, Note as OSMDNote, VexFlow
 import { PlayerStateService } from './player-state.service';
 import { PlayerKeyboardService } from './player-keyboard.service';
 import { PlayerAudioService } from './player-audio.service';
-import { GOOD_RANGE, LiveStatus, NoteKey, NoteTiming, PlayerAssessService } from './player-assess.service';
+import { LiveStatus, NoteTiming, PlayerAssessService } from './player-assess.service';
 import { CursorService } from './cursor.service';
 import { PracticeSessionRecorder } from './practice-session-recorder.service';
 import { PlayGuideService } from './play-guide.service';
@@ -43,8 +43,6 @@ export function readCountInBars(): number {
 
 /** The colors of the notes played late or missed, on the score when the pass ends (red: wrong notes). */
 const TIMING_COLORS: Record<NoteTiming, string> = { late: '#D4A000', missed: '#9CA3AF' };
-/** Wait mode: how long after GOOD_RANGE a key that matched no note due is judged (see judgeLater()). */
-const WAIT_JUDGEMENT_MARGIN_MS = 50;
 
 @Injectable({
   providedIn: 'root'
@@ -67,7 +65,7 @@ export class PlayerService implements OnDestroy {
   private scoreNotes = new Map<Note, GraphicalNote>();
   private badMessageTimer?: ReturnType<typeof setTimeout>;
   /** Wait mode: wrong notes waiting for their verdict, and that verdict (see judgeLater()). */
-  private readonly pendingJudgements = new Map<ReturnType<typeof setTimeout>, () => void>();
+  private readonly pendingJudgements = new Map<number, () => void>();
   /** Unsubscribes processMidiEvent from the MIDI service. */
   private removeNoteListener: () => void;
   private cachedTimeSignatureIndices?: Map<Midi.Header, number[]>;
@@ -122,6 +120,7 @@ export class PlayerService implements OnDestroy {
     // The score position the user hears (output latency and calibration included): key presses are scored
     // against what they hear, not against what is being scheduled
     this.assess.setClock(() => this.audio.heardTransportSeconds());
+    this.assess.setEarlyListener((token, matched) => this.resolveJudgement(token, matched));
   }
 
   preconfigurePlayConfiguration(scoreApiInfo: ScoreApiInfo, playConfiguration: PlayConfiguration, midiAll: Midi.Midi): PlayConfiguration {
@@ -430,7 +429,6 @@ export class PlayerService implements OnDestroy {
     }
 
     if (midiEvent.type === 'down') {
-      midiEvent.time = this.audio.getCurrentTime();
       const liveStatus = this.assess.getNewActual(this.audio.getTransportSeconds(), midiEvent);
       if (liveStatus === null) {
         return;
@@ -443,8 +441,8 @@ export class PlayerService implements OnDestroy {
           await this.audio.start();
         }
       }
-      if (liveStatus.bad !== null && liveStatus.badKey) {
-        this.judgeLater(liveStatus.bad, liveStatus.badKey);
+      if (liveStatus.bad !== null && liveStatus.badToken !== null) {
+        this.judgeLater(liveStatus.bad, liveStatus.badToken);
       } else if (liveStatus.bad !== null) {
         this.showWrongNote(liveStatus.bad);
       } else {
@@ -455,22 +453,22 @@ export class PlayerService implements OnDestroy {
   }
 
   /**
-   * Wait mode: a key that matches no note due may be the next note played a little early. It is only wrong if no
-   * score note matches it within GOOD_RANGE (PlayerAssessService.wasPlayedEarly()): BAD is shown then, and the
-   * score note it is marked on is the one under the cursor when the key was played.
+   * Wait mode: a key that matches no note due may be the next onset played early. It is only wrong once the
+   * assessment says that onset came without it (see setEarlyListener()), or when the pass ends: BAD is shown then,
+   * and the score note it is marked on is the one under the cursor when the key was played.
    */
-  private judgeLater(pitch: number, badKey: NoteKey) {
+  private judgeLater(pitch: number, token: number) {
     const badNote = this.findBadNote(pitch);
-    const judge = () => {
-      if (!this.assess.wasPlayedEarly(badKey)) {
-        this.showWrongNote(pitch, badNote);
-      }
-    };
-    const timer = setTimeout(() => {
-      this.pendingJudgements.delete(timer);
+    this.pendingJudgements.set(token, () => this.showWrongNote(pitch, badNote));
+  }
+
+  /** A key judged later turned out right (`matched`: played early) or wrong (BAD). */
+  private resolveJudgement(token: number, matched: boolean) {
+    const judge = this.pendingJudgements.get(token);
+    this.pendingJudgements.delete(token);
+    if (judge && !matched) {
       judge();
-    }, GOOD_RANGE * 1000 + WAIT_JUDGEMENT_MARGIN_MS);
-    this.pendingJudgements.set(timer, judge);
+    }
   }
 
   /** The pass ends or is stopped: the wrong notes not judged yet are judged now, before they are shown. */
@@ -481,9 +479,6 @@ export class PlayerService implements OnDestroy {
   }
 
   private dropPendingJudgements() {
-    for (const timer of this.pendingJudgements.keys()) {
-      clearTimeout(timer);
-    }
     this.pendingJudgements.clear();
   }
 
@@ -593,7 +588,7 @@ export class PlayerService implements OnDestroy {
     const pause = !!liveStatus?.shouldPause;
     if (pause) {
       this.isWaiting = true;
-      this.audio.pause();
+      this.audio.pauseForWait(time);
     }
     this.recorder.activity();
     this.audio.scheduleDraw(() => {
@@ -610,7 +605,7 @@ export class PlayerService implements OnDestroy {
     const pause = !!liveStatus?.shouldPause;
     if (pause) {
       this.isWaiting = true;
-      this.audio.pause();
+      this.audio.pauseForWait(time);
     }
     this.audio.scheduleDraw(() => {
       this.keyboard.removeMidiNoteFromKeyboard(note);

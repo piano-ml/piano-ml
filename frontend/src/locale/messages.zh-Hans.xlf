@@ -1798,6 +1798,26 @@
         <source>Error Loading Score</source>
         <target state="translated">加载乐谱出错</target>
       </trans-unit>
+      <trans-unit id="takeSummary.flowLabel" datatype="html">
+        <source>flow</source>
+        <target state="translated">流畅度</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.accuracyLine" datatype="html">
+        <source>Accuracy</source>
+        <target state="translated">准确率</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.bars" datatype="html">
+        <source>Bars</source>
+        <target state="translated">小节</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.change" datatype="html">
+        <source><x id="delta" equiv-text="signed"/> since the last take</source>
+        <target state="translated">较上次 <x id="delta" equiv-text="signed"/></target>
+      </trans-unit>
+      <trans-unit id="takeSummary.label" datatype="html">
+        <source>Take: flow <x id="flow" equiv-text="flow"/> %, accuracy <x id="accuracy" equiv-text="accuracy"/> %</source>
+        <target state="translated">本次演奏：流畅度 <x id="flow" equiv-text="flow"/>%，准确率 <x id="accuracy" equiv-text="accuracy"/>%</target>
+      </trans-unit>
       <trans-unit id="tempo.metronome" datatype="html">
         <source>Metronome</source>
         <target state="translated">节拍器</target>
