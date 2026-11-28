@@ -1,4 +1,5 @@
 import { Midi } from '@tonejs/midi';
+import type { Note } from '@tonejs/midi/dist/Note';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { applyMidiRepeatConventions } from '../desktop/service/midi-repeat-conventions';
 
@@ -7,7 +8,8 @@ import { applyMidiRepeatConventions } from '../desktop/service/midi-repeat-conve
  * as the MIDI file that plays it, built from the same description so both always agree.
  *
  * A note is "C5" or "F#3" (a chord: "C4+E4+G4"), followed by its length in quarters ("C5:2" = half note);
- * "r" is a rest. Without a length a note is a quarter.
+ * "r" is a rest. Without a length a note is a quarter. A trailing "~" ties the note to the next one of the same
+ * hand in the measure ("G4:2~", "G4+B2"): the MIDI does not strike the tied pitches again, it holds them.
  */
 export interface FixtureMeasure {
   treble: string[];
@@ -31,12 +33,16 @@ const TYPES: Record<number, string> = { 4: 'whole', 3: 'half', 2: 'half', 1: 'qu
 interface ParsedNote {
   pitches: { step: string; alter: number; octave: number; midi: number }[];
   quarters: number;
+  /** Tied to the next note of the same hand */
+  tied: boolean;
 }
 
-function parse(token: string): ParsedNote {
+function parse(fullToken: string): ParsedNote {
+  const tied = fullToken.endsWith('~');
+  const token = tied ? fullToken.slice(0, -1) : fullToken;
   const [pitchPart, length] = token.split(':');
   const quarters = length ? Number(length) : 1;
-  if (pitchPart === 'r') return { pitches: [], quarters };
+  if (pitchPart === 'r') return { pitches: [], quarters, tied };
   const pitches = pitchPart.split('+').map((p) => {
     const match = /^([A-G])(#|b)?(-?\d)$/.exec(p);
     if (!match) throw new Error(`bad note ${p}`);
@@ -44,20 +50,36 @@ function parse(token: string): ParsedNote {
     const alter = accidental === '#' ? 1 : accidental === 'b' ? -1 : 0;
     return { step, alter, octave: Number(octave), midi: (Number(octave) + 1) * 12 + STEPS[step] + alter };
   });
-  return { pitches, quarters };
+  return { pitches, quarters, tied };
 }
 
-function noteXml(token: string, voice: number, staff: number): string {
-  const { pitches, quarters } = parse(token);
+/** `tieStops`: the MIDI pitches the previous note of the hand ties into this one. */
+function noteXml(token: string, voice: number, staff: number, tieStops: Set<number>): string {
+  const { pitches, quarters, tied } = parse(token);
   const type = `<type>${TYPES[quarters]}</type>${quarters === 3 ? '<dot/>' : ''}`;
   if (pitches.length === 0) {
     return `<note><rest/><duration>${quarters}</duration><voice>${voice}</voice>${type}<staff>${staff}</staff></note>`;
   }
   return pitches
-    .map((p, i) =>
-      `<note>${i > 0 ? '<chord/>' : ''}<pitch><step>${p.step}</step>${p.alter ? `<alter>${p.alter}</alter>` : ''}` +
-      `<octave>${p.octave}</octave></pitch><duration>${quarters}</duration><voice>${voice}</voice>${type}<staff>${staff}</staff></note>`)
+    .map((p, i) => {
+      const ties = [tieStops.has(p.midi) ? 'stop' : '', tied ? 'start' : ''].filter(Boolean);
+      return `<note>${i > 0 ? '<chord/>' : ''}<pitch><step>${p.step}</step>${p.alter ? `<alter>${p.alter}</alter>` : ''}` +
+        `<octave>${p.octave}</octave></pitch><duration>${quarters}</duration>${ties.map((t) => `<tie type="${t}"/>`).join('')}` +
+        `<voice>${voice}</voice>${type}<staff>${staff}</staff>` +
+        (ties.length ? `<notations>${ties.map((t) => `<tied type="${t}"/>`).join('')}</notations>` : '') + '</note>';
+    })
     .join('');
+}
+
+/** The notes of a hand in a measure, each with the pitches the previous one ties into it. */
+function handXml(tokens: string[], voice: number, staff: number): string {
+  let tieStops = new Set<number>();
+  return tokens.map((token) => {
+    const xml = noteXml(token, voice, staff, tieStops);
+    const { pitches, tied } = parse(token);
+    tieStops = new Set(tied ? pitches.map((p) => p.midi) : []);
+    return xml;
+  }).join('');
 }
 
 /** MusicXML for the measures (4/4, C major, treble + bass staves). */
@@ -80,9 +102,9 @@ export function scoreXml(measures: FixtureMeasure[]): string {
       `<direction placement="above"><direction-type><words>${words}</words></direction-type><sound ${sound}/></direction>`;
     const marks = (m.fine ? direction('Fine', 'fine="yes"') : '') + (m.daCapo ? direction('D.C. al Fine', 'dacapo="yes"') : '');
     return `<measure number="${i + 1}">${attributes}${start}` +
-      m.treble.map((t) => noteXml(t, 1, 1)).join('') +
+      handXml(m.treble, 1, 1) +
       '<backup><duration>4</duration></backup>' +
-      m.bass.map((t) => noteXml(t, 5, 2)).join('') +
+      handXml(m.bass, 5, 2) +
       `${marks}${end}</measure>`;
   }).join('');
   return '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1">' +
@@ -146,16 +168,24 @@ export function scoreMidi(
   playbackOrder(measures).forEach((measureIndex, bar) => {
     for (const hand of ['treble', 'bass'] as const) {
       let beat = 0;
+      // The notes the previous one ties into this one, by pitch: held longer instead of struck again
+      let held = new Map<number, Note>();
       for (const token of measures[measureIndex][hand]) {
-        const { pitches, quarters } = parse(token);
+        const { pitches, quarters, tied } = parse(token);
+        const struck = new Map<number, Note>();
         for (const p of pitches) {
-          tracks[hand].addNote({
-            midi: alter(measureIndex, hand, p.midi),
-            ticks: (bar * 4 + beat) * PPQ,
-            durationTicks: quarters * PPQ,
-            velocity: 0.8,
-          });
+          const holding = held.get(p.midi);
+          if (holding) {
+            holding.durationTicks += quarters * PPQ;
+            struck.set(p.midi, holding);
+            continue;
+          }
+          const midiPitch = alter(measureIndex, hand, p.midi);
+          const ticks = (bar * 4 + beat) * PPQ;
+          tracks[hand].addNote({ midi: midiPitch, ticks, durationTicks: quarters * PPQ, velocity: 0.8 });
+          struck.set(p.midi, tracks[hand].notes.find((n) => n.ticks === ticks && n.midi === midiPitch)!);
         }
+        held = tied ? struck : new Map();
         beat += quarters;
       }
     }

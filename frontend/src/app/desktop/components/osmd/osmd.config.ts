@@ -1,4 +1,4 @@
-import { IOSMDOptions, CursorOptions } from "opensheetmusicdisplay";
+import { IOSMDOptions, CursorOptions, CursorType } from "opensheetmusicdisplay";
 
 /**
  * Configuration par défaut pour OpenSheetMusicDisplay
@@ -29,7 +29,7 @@ export const DEFAULT_OSMD_OPTIONS: IOSMDOptions = {
             follow: true,
             color: CURSOR_GOOD_COLOR,
             alpha: 1,
-            type: 3
+            type: CursorType.CurrentAreaLeft // from the current note on, not the whole measure
         },
     ] as CursorOptions[],
 

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HomeglComponent } from './homegl.component';
+import { HomeglComponent, RENDER_SCALE } from './homegl.component';
 import { ShaderServer } from './homegl.testing';
 
 /**
@@ -28,11 +28,11 @@ describe('HomeglComponent with the real shaders on WebGL', () => {
     expect(component.getAllAvailableShaders().find((s) => s.index === 2)?.name).toBe('Galaxy Trip');
   });
 
-  it('compiles and links the selected shader (always #6 for now) and renders it full screen', async () => {
+  it('compiles and links a randomly selected shader, never #4 (too heavy), and renders it at the canvas size', async () => {
     await shaders.waitFor(() => !!component.program);
-    expect(component.getCurrentShaderInfo()?.index).toBe(6);
+    expect([1, 2, 3, 5, 6, 7]).toContain(component.getCurrentShaderInfo()?.index);
     expect(component.gl.getProgramParameter(component.program, component.gl.LINK_STATUS)).toBe(true);
-    expect([canvas().width, canvas().height]).toEqual([window.innerWidth, window.innerHeight]);
+    expect([canvas().width, canvas().height]).toEqual([canvas().clientWidth, canvas().clientHeight].map((px) => Math.round(px * RENDER_SCALE)));
     component.render(1000);
     expect(component.gl.getError()).toBe(component.gl.NO_ERROR);
   });
@@ -48,11 +48,11 @@ describe('HomeglComponent with the real shaders on WebGL', () => {
     expect(window.onresize).toBeNull();
   });
 
-  it('follows the window size', async () => {
+  it('follows the canvas size', async () => {
     await shaders.waitFor(() => !!component.program);
     canvas().width = 10;
     component.resize();
-    expect(canvas().width).toBe(window.innerWidth);
+    expect(canvas().width).toBe(Math.round(canvas().clientWidth * RENDER_SCALE));
   });
 
   it('can switch to another shader', async () => {

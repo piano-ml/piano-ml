@@ -1,7 +1,7 @@
 @reference "tailwindcss";
 
 .hero {
-  @apply px-4 sm:px-6 pt-12 sm:pt-16 pb-8 sm:pb-10;
+  @apply px-4 sm:px-6 pt-6 sm:pt-8 pb-8 sm:pb-10;
 }
 
 .hero-title {

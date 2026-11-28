@@ -118,13 +118,15 @@ describe('OsmdComponent', () => {
       expect(player.tiltCursor).toHaveBeenCalledWith(component.osmd!.Cursor);
     });
 
-    it('resizes the cursor again when the window is resized', async () => {
+    it('hands the new cursor to the player when OSMD draws the score again (as on a resize, a fullscreen)', async () => {
       create();
       await loaded();
       await waitFor(() => player.tiltCursor.mock.calls.length > 0, 3000);
+      const before = component.osmd!.Cursor;
       player.tiltCursor.mockClear();
-      window.dispatchEvent(new Event('resize'));
-      await waitFor(() => player.tiltCursor.mock.calls.length > 0, 3000);
+      component.osmd!.render(); // what OSMD's autoResize does once the width changed
+      expect(component.osmd!.Cursor).not.toBe(before);
+      expect(player.tiltCursor).toHaveBeenCalledWith(component.osmd!.Cursor);
     });
 
     it('does nothing before a score is rendered', () => {
