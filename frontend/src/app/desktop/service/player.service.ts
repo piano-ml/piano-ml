@@ -256,6 +256,7 @@ export class PlayerService implements OnDestroy {
     this.unHighlightBadNote();
     this.keyboard.removeAllNotesFromKeyboard();
     this.cursorService.resetSession();
+    this.dropPendingJudgements(); // the assessment forgets the keys they wait for
     this.assess.reset();
     this.state.resetSession();
     this.verticalPixelShiftValue = 1;
@@ -279,6 +280,7 @@ export class PlayerService implements OnDestroy {
     this.state.beat.set(null);
     this.isWaiting = false;
     this.recorder.takeEnded(false); // a take still open is cut short (no-op after a pause or the end)
+    this.dropPendingJudgements(); // the assessment forgets the keys they wait for
     this.assess.reset();
     this.lastMidiEventTime = -1;
     this.keyboard.removeAllNotesFromKeyboard();

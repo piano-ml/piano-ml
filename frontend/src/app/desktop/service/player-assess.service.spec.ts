@@ -134,6 +134,17 @@ describe('PlayerAssessService', () => {
         expect(told).toEqual([[badToken, false]]);
       });
 
+      it('a key pressed while the score waits is only for the next onset', () => {
+        assess.learnExpectation(1, 2, note(60), 'rh');
+        const { badToken } = assess.getNewActual(0, played(70))!; // a slip during the wait
+        assess.getNewActual(0, played(60));
+        assess.learnExpectation(2, 3, note(62, 480), 'rh');
+        expect(told).toEqual([]);
+        assess.learnExpectation(3, 4, note(70, 960), 'rh');
+        expect(told).toEqual([[badToken, false]]); // not taken for a later note of its pitch
+        expect(assess.getExpectation().shouldPause).toBe(true);
+      });
+
       it('a key pressed twice is played once: the other press stays wrong', () => {
         const first = assess.getNewActual(0, played(61))!.badToken;
         const second = assess.getNewActual(0, played(61))!.badToken;

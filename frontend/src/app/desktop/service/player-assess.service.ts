@@ -16,15 +16,18 @@ const EARLY_SLOTS = 8;
 
 /**
  * Wait mode: how many onsets a key played early may be, at most, ahead of the score (a student playing a passage
- * faster than the slowed-down tempo). After that many onsets without its pitch, it is wrong.
+ * faster than the slowed-down tempo). After that many onsets without its pitch, it is wrong. A key played while
+ * the score waits may only be the next onset: the student is not ahead then, and a slip is shown sooner.
  */
 const EARLY_ONSETS = 4;
 
 /** A key that matched no note due, maybe the next onset played early. */
 interface EarlyKey {
   midi: number;
-  /** The onset count (earlyOnsets) when it was played: it may be one of the next EARLY_ONSETS onsets. */
+  /** The onset count (earlyOnsets) when it was played: it may be one of the next `reach` onsets. */
   onsets: number;
+  /** EARLY_ONSETS, or 1 when it was played while the score waited. */
+  reach: number;
   /** Names it to the early listener (see setEarlyListener()). */
   token: number;
   measure: number | undefined;
@@ -116,7 +119,7 @@ export class PlayerAssessService implements OnDestroy {
   /** Measure of each pending expectation. */
   private measureOfKey = new WeakMap<NoteKey, number>();
   /** Wait mode: keys that matched no note due, oldest first; the first earlyCount slots are in use. */
-  private readonly early: EarlyKey[] = Array.from({ length: EARLY_SLOTS }, () => ({ midi: 0, onsets: 0, token: 0, measure: undefined }));
+  private readonly early: EarlyKey[] = Array.from({ length: EARLY_SLOTS }, () => ({ midi: 0, onsets: 0, reach: 0, token: 0, measure: undefined }));
   private earlyCount = 0;
   private lastEarlyToken = 0;
   /** The onset the early keys were last offered to (its noteTimeStart), and how many were offered so far. */
@@ -496,6 +499,7 @@ export class PlayerAssessService implements OnDestroy {
     const slot = this.early[this.earlyCount++];
     slot.midi = midi;
     slot.onsets = this.earlyOnsets;
+    slot.reach = this.liveStatus.expectations.size > 0 ? 1 : EARLY_ONSETS;
     slot.token = ++this.lastEarlyToken;
     slot.measure = measure;
     return slot.token;
@@ -503,14 +507,14 @@ export class PlayerAssessService implements OnDestroy {
 
   /**
    * Wait mode: a note of the onset due at `onset` was just expected. The oldest key played early on that pitch
-   * plays it, however long ago. The keys offered to EARLY_ONSETS onsets already had their chance: they are wrong.
+   * plays it, however long ago. The keys offered to their `reach` of onsets already had their chance: they are wrong.
    */
   private offerEarly(onset: number, midi: number): void {
     if (onset !== this.earlyOnset) {
       let kept = 0;
       for (let i = 0; i < this.earlyCount; i++) {
         const key = this.early[i];
-        if (this.earlyOnsets - key.onsets >= EARLY_ONSETS) {
+        if (this.earlyOnsets - key.onsets >= key.reach) {
           this.earlyListener(key.token, false);
         } else {
           this.early[i] = this.early[kept];
