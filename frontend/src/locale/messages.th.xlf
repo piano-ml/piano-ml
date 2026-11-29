@@ -1798,6 +1798,26 @@
         <source>Error Loading Score</source>
         <target state="translated">โหลดโน้ตเพลงไม่สำเร็จ</target>
       </trans-unit>
+      <trans-unit id="takeSummary.flowLabel" datatype="html">
+        <source>flow</source>
+        <target state="translated">ความลื่นไหล</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.accuracyLine" datatype="html">
+        <source>Accuracy</source>
+        <target state="translated">ความแม่นยำ</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.bars" datatype="html">
+        <source>Bars</source>
+        <target state="translated">ห้องเพลง</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.change" datatype="html">
+        <source><x id="delta" equiv-text="signed"/> since the last take</source>
+        <target state="translated"><x id="delta" equiv-text="signed"/> จากรอบที่แล้ว</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.label" datatype="html">
+        <source>Take: flow <x id="flow" equiv-text="flow"/> %, accuracy <x id="accuracy" equiv-text="accuracy"/> %</source>
+        <target state="translated">รอบเล่น: ความลื่นไหล <x id="flow" equiv-text="flow"/>%, ความแม่นยำ <x id="accuracy" equiv-text="accuracy"/>%</target>
+      </trans-unit>
       <trans-unit id="tempo.metronome" datatype="html">
         <source>Metronome</source>
         <target state="translated">เครื่องเคาะจังหวะ</target>

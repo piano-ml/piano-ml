@@ -18,7 +18,7 @@ import { PracticeSessionRecorder } from './practice-session-recorder.service';
 type Callbacks = { onNoteStart: (t: number, n: Note, s: LiveStatus) => void; onNoteEnd: (t: number, n: Note, s: LiveStatus) => void };
 
 const status = (overrides: Partial<LiveStatus> = {}): LiveStatus => ({
-  shouldPause: false, expectations: new Map(), early: new Map(), bad: null, badKey: null, total: 0, badCount: 0, late: 0, ...overrides,
+  shouldPause: false, expectations: new Map(), bad: null, badToken: null, total: 0, badCount: 0, late: 0, ...overrides,
 });
 
 describe('PlayerService', () => {
@@ -68,6 +68,7 @@ describe('PlayerService', () => {
     onEnd = undefined;
     vi.spyOn(audio, 'start').mockResolvedValue();
     vi.spyOn(audio, 'pause').mockImplementation(() => undefined);
+    vi.spyOn(audio, 'pauseForWait').mockImplementation(() => undefined);
     vi.spyOn(audio, 'stop').mockImplementation(() => undefined);
     vi.spyOn(audio, 'clearSchedule').mockImplementation(() => undefined);
     vi.spyOn(audio, 'startCountIn').mockReturnValue(2);
@@ -272,7 +273,7 @@ describe('PlayerService', () => {
       await player.play(load());
       const waiting = status({ shouldPause: true, expectations: new Map([[1, new Set([{ hand: 'rh', midi: 72 }])]]) });
       handTracks[0].callbacks.onNoteStart(3, { midi: 72, name: 'C5', ticks: 0, velocity: 1 } as Note, waiting);
-      expect(audio.pause).toHaveBeenCalled(); // no frame yet
+      expect(audio.pauseForWait).toHaveBeenCalledWith(3); // at the due note's tick; no frame yet
       expect(player.isWaiting).toBe(true);
       expect(keys.fillKey).not.toHaveBeenCalled();
       expect(audio.scheduleDraw).toHaveBeenCalledWith(expect.any(Function), 3);
@@ -286,10 +287,10 @@ describe('PlayerService', () => {
       const waiting = status({ shouldPause: true, expectations: new Map([[1, new Set([{ hand: 'lh', midi: 48 }])]]) });
       handTracks[0].callbacks.onNoteStart(0, { midi: 72, name: 'C5', ticks: 0, velocity: 1 } as Note, waiting);
       expect(player.isWaiting).toBe(true);
-      expect(audio.pause).toHaveBeenCalled();
+      expect(audio.pauseForWait).toHaveBeenCalled();
       expect(keys.fillKey).toHaveBeenCalledWith('C3', expect.any(String)); // the expected note, lit for the left hand
       handTracks[0].callbacks.onNoteEnd(0, { midi: 72, name: 'C5', ticks: 0 } as Note, waiting);
-      expect(audio.pause).toHaveBeenCalledTimes(2);
+      expect(audio.pauseForWait).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -424,21 +425,22 @@ describe('PlayerService', () => {
       it('in wait mode, a key that may be played early is only BAD once no score note has matched it', async () => {
         load({ waitForRightHand: true });
         vi.useFakeTimers();
-        const badKey = { hand: 'rh', midi: 73 };
-        vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 73, badKey }));
-        const early = vi.spyOn(assess, 'wasPlayedEarly').mockReturnValue(true);
+        // What the assessment tells the player (the listener it registered) about a key it kept as early
+        const told = (token: number, matched: boolean) =>
+          (assess as unknown as { earlyListener(token: number, matched: boolean): void }).earlyListener(token, matched);
+        const getNewActual = vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 73, badToken: 1 }));
         const before = player.wrongNotes();
         await send(down(73));
         expect(player.message()).toBe('');
-        vi.advanceTimersByTime(1000);
-        expect(player.message()).toBe(''); // matched: a right note played early
+        vi.advanceTimersByTime(60_000);
+        expect(player.message()).toBe(''); // however long: not judged until the next onset
+        told(1, true); // matched: a right note played early
+        expect(player.message()).toBe('');
         expect(player.wrongNotes()).toBe(before);
 
-        early.mockReturnValue(false);
+        getNewActual.mockReturnValue(status({ bad: 73, badToken: 2 }));
         await send(down(73));
-        vi.advanceTimersByTime(250);
-        expect(player.message()).toBe(''); // still within GOOD_RANGE
-        vi.advanceTimersByTime(100);
+        told(2, false); // the next onset came without it
         expect(player.message()).toBe('BAD');
         expect(player.wrongNotes()).toBe(before + 1);
       });
@@ -450,8 +452,7 @@ describe('PlayerService', () => {
         await player.setOsmd(rendered.osmd);
         rendered.osmd.cursor.reset();
         vi.useFakeTimers();
-        vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 73, badKey: { hand: 'rh', midi: 73 } }));
-        vi.spyOn(assess, 'wasPlayedEarly').mockReturnValue(false);
+        vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 73, badToken: 1 }));
         await send(down(73));
         player.pause();
         expect(player.message()).toBe('BAD');

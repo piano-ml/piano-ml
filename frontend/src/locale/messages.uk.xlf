@@ -1798,6 +1798,26 @@
         <source>Error Loading Score</source>
         <target state="translated">Помилка завантаження нот</target>
       </trans-unit>
+      <trans-unit id="takeSummary.flowLabel" datatype="html">
+        <source>flow</source>
+        <target state="translated">плавність</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.accuracyLine" datatype="html">
+        <source>Accuracy</source>
+        <target state="translated">Точність</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.bars" datatype="html">
+        <source>Bars</source>
+        <target state="translated">Такти</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.change" datatype="html">
+        <source><x id="delta" equiv-text="signed"/> since the last take</source>
+        <target state="translated"><x id="delta" equiv-text="signed"/> від попередньої спроби</target>
+      </trans-unit>
+      <trans-unit id="takeSummary.label" datatype="html">
+        <source>Take: flow <x id="flow" equiv-text="flow"/> %, accuracy <x id="accuracy" equiv-text="accuracy"/> %</source>
+        <target state="translated">Спроба: плавність <x id="flow" equiv-text="flow"/> %, точність <x id="accuracy" equiv-text="accuracy"/> %</target>
+      </trans-unit>
       <trans-unit id="tempo.metronome" datatype="html">
         <source>Metronome</source>
         <target state="translated">Метроном</target>

@@ -82,31 +82,82 @@ describe('PlayerAssessService', () => {
       expect(status.bad).toBe(61);
       expect(status.badCount).toBe(1);
       expect(status.shouldPause).toBe(true);
-      expect([...status.early.get(1.2)!]).toEqual([{ hand: 'rh', midi: 61 }]);
+      expect(status.badToken).not.toBeNull(); // kept: it may be the next onset played early
 
       assess.getNewActual(1.3, played(60, 1.3));
       expect(assess.liveStatus.bad).toBeNull(); // cleared by the next note
     });
 
-    it('a note played slightly early counts once it becomes due', () => {
-      assess.getNewActual(0.9, played(60, 0.9)); // nothing expected yet
-      const status = assess.learnExpectation(1, 2, note(60), 'rh');
-      expect(status.shouldPause).toBe(false);
-      expect(status.early.size).toBe(0);
-    });
+    describe('keys played early', () => {
+      let told: [number, boolean][];
 
-    it('forgets early notes played too long before', () => {
-      assess.getNewActual(0, played(60, 0));
-      const status = assess.learnExpectation(GOOD_RANGE + 1, GOOD_RANGE + 2, note(60), 'rh');
-      expect(status.shouldPause).toBe(true); // the old early note no longer counts
-      expect(status.early.size).toBe(0);
-    });
+      beforeEach(() => {
+        told = [];
+        assess.setEarlyListener((token, matched) => told.push([token, matched]));
+      });
 
-    it('does not register the same early note twice', () => {
-      assess.getNewActual(0, played(61, 0.5));
-      assess.getNewActual(0, played(61, 0.5));
-      expect(assess.liveStatus.early.get(0.5)!.size).toBe(1);
-      expect(assess.liveStatus.badCount).toBe(2);
+      it('a key played early counts once its note becomes due, and is told matched', () => {
+        const { badToken } = assess.getNewActual(0, played(60))!; // nothing expected yet
+        const status = assess.learnExpectation(1, 2, note(60), 'rh');
+        expect(status.shouldPause).toBe(false);
+        expect(told).toEqual([[badToken, true]]);
+      });
+
+      it('plays a note of the next onset pressed while the current one is waited for', () => {
+        assess.learnExpectation(1, 2, note(60), 'rh');
+        assess.getNewActual(0, played(62)); // the next note, before the current one
+        assess.getNewActual(0, played(60));
+        expect(assess.learnExpectation(5, 6, note(62, 480), 'rh').shouldPause).toBe(false); // however far
+      });
+
+      it('plays notes several onsets ahead, in the order played', () => {
+        assess.learnExpectation(1, 2, note(60), 'rh');
+        for (const midi of [60, 62, 64, 65]) {
+          assess.getNewActual(0, played(midi)); // the waited note, then the next three: faster than the tempo
+        }
+        expect(assess.learnExpectation(2, 3, note(62, 480), 'rh').shouldPause).toBe(false);
+        expect(assess.learnExpectation(3, 4, note(64, 960), 'rh').shouldPause).toBe(false);
+        expect(assess.learnExpectation(4, 5, note(65, 0), 'rh').shouldPause).toBe(false);
+        expect(assess.snapshot().wrong).toBe(0);
+      });
+
+      it('a key is wrong once EARLY_ONSETS onsets came without its pitch', () => {
+        const { badToken } = assess.getNewActual(0, played(70))!;
+        [60, 62, 64].forEach((midi, i) => {
+          assess.learnExpectation(i + 1, i + 2, note(midi), 'rh');
+          assess.getNewActual(0, played(midi));
+        });
+        expect(told).toEqual([]); // offered to each note of the next onsets
+        assess.learnExpectation(4, 5, note(65, 480), 'rh');
+        expect(told).toEqual([]); // the fourth
+        assess.learnExpectation(5, 6, note(67, 960), 'rh');
+        expect(told).toEqual([[badToken, false]]);
+      });
+
+      it('a key pressed while the score waits is only for the next onset', () => {
+        assess.learnExpectation(1, 2, note(60), 'rh');
+        const { badToken } = assess.getNewActual(0, played(70))!; // a slip during the wait
+        assess.getNewActual(0, played(60));
+        assess.learnExpectation(2, 3, note(62, 480), 'rh');
+        expect(told).toEqual([]);
+        assess.learnExpectation(3, 4, note(70, 960), 'rh');
+        expect(told).toEqual([[badToken, false]]); // not taken for a later note of its pitch
+        expect(assess.getExpectation().shouldPause).toBe(true);
+      });
+
+      it('a key pressed twice is played once: the other press stays wrong', () => {
+        const first = assess.getNewActual(0, played(61))!.badToken;
+        const second = assess.getNewActual(0, played(61))!.badToken;
+        assess.learnExpectation(1, 2, note(61), 'rh');
+        expect(told).toEqual([[first, true]]);
+        expect(assess.snapshot().wrong).toBe(1); // until a fourth onset comes without it
+        expect(told).not.toContainEqual([second, true]);
+      });
+
+      it('remembers a bounded number of keys: a new one takes the place of the oldest', () => {
+        const tokens = Array.from({ length: 9 }, (_, i) => assess.getNewActual(0, played(70 + i))!.badToken);
+        expect(told).toEqual([[tokens[0], false]]);
+      });
     });
   });
 
@@ -240,7 +291,7 @@ describe('PlayerAssessService', () => {
     assess.getNewActual(1, played(61, 1));
     assess.reset();
     expect(assess.liveStatus).toEqual({
-      shouldPause: false, expectations: new Map(), early: new Map(), bad: null, badKey: null, total: 0, badCount: 0, late: 0,
+      shouldPause: false, expectations: new Map(), bad: null, badToken: null, total: 0, badCount: 0, late: 0,
     });
   });
 
@@ -249,7 +300,6 @@ describe('PlayerAssessService', () => {
     assess.getNewActual(1, played(61, 1));
     assess.ngOnDestroy();
     expect(assess.liveStatus.expectations.size).toBe(0);
-    expect(assess.liveStatus.early.size).toBe(0);
   });
 
   describe('counters of a take (snapshot)', () => {
@@ -294,14 +344,12 @@ describe('PlayerAssessService', () => {
     });
 
     it('a note played ahead of the score is not wrong once it is matched', () => {
-      const { badKey } = assess.getNewActual(0.9, played(60, 0.9))!; // nothing expected yet: counted wrong for now
+      assess.getNewActual(0.9, played(60, 0.9)); // nothing expected yet: counted wrong for now
       expect(assess.snapshot().wrong).toBe(1);
-      expect(assess.wasPlayedEarly(badKey!)).toBe(false);
 
       assess.learnExpectation(1, 2, inMeasure(60, 1), 'rh');
 
       expect(assess.snapshot()).toMatchObject({ expected: 1, hit: 1, wrong: 0, onsets: 1, waits: 0 });
-      expect(assess.wasPlayedEarly(badKey!)).toBe(true);
     });
 
     it('an onset completed after GOOD_RANGE is a wait; a quick one is not', () => {
