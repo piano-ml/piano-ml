@@ -1,11 +1,11 @@
-import { Component, ViewChild, ChangeDetectorRef, ViewEncapsulation, ElementRef, ChangeDetectionStrategy, OnDestroy, effect, PLATFORM_ID, inject, OnInit, NgZone, HostListener } from '@angular/core';
+import { Component, ViewChild, ChangeDetectorRef, ViewEncapsulation, ElementRef, ChangeDetectionStrategy, OnDestroy, effect, PLATFORM_ID, inject, OnInit, NgZone, HostListener, signal, computed, untracked } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RemoteCoachToggleComponent } from '../../../coach/remote/toggle/remote-coach-toggle.component';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { bootstrapQuestionCircle, bootstrapSpeedometer2, bootstrapGear, bootstrapHouse, bootstrapSkipBackwardFill, bootstrapPlayFill, bootstrapPauseFill, bootstrapRepeat, bootstrapInfoCircleFill, bootstrapFullscreen, bootstrapFullscreenExit, bootstrapGripHorizontal, bootstrapDash, bootstrapPlus, bootstrapSliders } from '@ng-icons/bootstrap-icons';
 import { lefthand, righthand } from '../../../shared/icons/custom-icons';
-import { ScoreApiInfo, ScoreService, ScorePlayStatsPostRequest } from '../../../core/api';
+import { type PracticeTake, ScoreApiInfo, ScoreService, ScorePlayStatsPostRequest } from '../../../core/api';
 // biome-ignore lint/style/useImportType: <explanation>
 import { SeoService } from '../../../shared/seo';
 import { HttpErrorResponse, HttpEventType, type HttpEvent } from '@angular/common/http';
@@ -14,6 +14,7 @@ import { Subscription } from 'rxjs';
 import { OsmdComponent } from '../osmd/osmd.component';
 import { FormsModule } from '@angular/forms';
 import { BeatIndicatorComponent } from '../beat-indicator/beat-indicator.component';
+import { TakeSummaryComponent } from '../take-summary/take-summary.component';
 import { KeyboardComponent } from '../keyboard/keyboard.component';
 import { MidiSetupComponent } from '../midi-setup/midi-setup.component';
 import { TempoControlComponent } from '../tempo-control/tempo-control.component';
@@ -41,6 +42,8 @@ import {measurePipFilter, markMeasures} from './measure-range-pips';
 import { type WorkbenchShortcut, workbenchShortcut } from './workbench-shortcuts';
 import { isDialogOpen } from '../../../shared/keyboard/keyboard-shortcuts';
 
+/** How long a take summary stays in the middle before it folds into the corner (ms): the ring fills, then a look. */
+const TAKE_SUMMARY_FOLD_MS = 4000;
 const DOWNLOADING_SCORE = $localize`:@@workbench.progress.download:Downloading the score`;
 
 /** What to tell the user when a score cannot be loaded for practice. */
@@ -62,7 +65,7 @@ export function scoreLoadErrorMessage(error: unknown): string {
 
 @Component({
   selector: 'app-workbench',
-  imports: [CommonModule, FormsModule, NgIcon, OsmdComponent, KeyboardComponent, BeatIndicatorComponent, MidiSetupComponent, LatencyCalibrationComponent, TempoControlComponent, ElapsedTimePipe, MixerDialogComponent, RemoteCoachToggleComponent],
+  imports: [CommonModule, FormsModule, NgIcon, OsmdComponent, KeyboardComponent, BeatIndicatorComponent, TakeSummaryComponent, MidiSetupComponent, LatencyCalibrationComponent, TempoControlComponent, ElapsedTimePipe, MixerDialogComponent, RemoteCoachToggleComponent],
   templateUrl: './workbench.component.html',
   styleUrl: './workbench.component.css',
   encapsulation: ViewEncapsulation.None,
@@ -243,6 +246,17 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
   });
   private currentLoadId = 0;
   private lastRouteKey: string | null = null;
+
+  /** The pass that just reached the end of the range, assessed, and the take it compares with. */
+  protected readonly takeSummary = signal<{ take: PracticeTake; previous: PracticeTake | null } | null>(null);
+  private readonly takeSummaryFolded = signal(false);
+  /** In the corner: after a while, on a tap, or while the next count-in shows. */
+  protected readonly takeSummaryCompact = computed(() => this.takeSummaryFolded() || this.beat() !== null);
+  private takeSummaryTimer?: ReturnType<typeof setTimeout>;
+  private readonly takeSummaryEffect = effect(() => {
+    const take = this.practiceRecorder.lastTake();
+    untracked(() => this.showTakeSummary(take?.completed && take.notesExpected ? take : null));
+  });
 
   constructor(
     private router: Router,
@@ -1452,7 +1466,23 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
   }
 
 
+  /** A pass ended (or another item was loaded: null): its summary, in the middle, then folded into the corner. */
+  private showTakeSummary(take: PracticeTake | null) {
+    clearTimeout(this.takeSummaryTimer);
+    this.takeSummaryFolded.set(false);
+    this.takeSummary.set(take && { take, previous: this.practiceRecorder.previousTake() });
+    if (take) {
+      this.takeSummaryTimer = setTimeout(() => this.takeSummaryFolded.set(true), TAKE_SUMMARY_FOLD_MS);
+    }
+  }
+
+  protected toggleTakeSummary() {
+    clearTimeout(this.takeSummaryTimer);
+    this.takeSummaryFolded.update((folded) => !folded);
+  }
+
   ngOnDestroy() {
+    clearTimeout(this.takeSummaryTimer);
     this.playerControl.unregister(this.controlHandle);
     // The stored exercise goes with the workbench that loaded it; one written for the next workbench stays (#413)
     if (isPlatformBrowser(this.platformId)

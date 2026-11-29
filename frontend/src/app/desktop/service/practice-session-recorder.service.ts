@@ -91,6 +91,9 @@ function addCounters(into: AssessCounters, from: AssessCounters): void {
   into.waits += from.waits;
 }
 
+/** What a take compares with: the same bars, with the same hands. */
+const takeKey = (take: PracticeTake) => `${take.measureStart}-${take.measureEnd}-${take.hands}`;
+
 /** The take's counters, or none when the user played too little for the take to say anything about them. */
 export const assessedTake = (snapshot: AssessSnapshot, maxNotesPlayed = UNASSESSED_MAX_NOTES_PLAYED): AssessSnapshot =>
   snapshot.played <= maxNotesPlayed ? { ...emptyCounters(), measures: [], played: snapshot.played } : snapshot;
@@ -136,6 +139,10 @@ export class PracticeSessionRecorder implements OnDestroy {
    * remote control (issue #414) for immediate feedback.
    */
   readonly lastTake = signal<PracticeTake | null>(null);
+  /** The take before lastTake on the same bars with the same hands, assessed; null when there is none. */
+  readonly previousTake = signal<PracticeTake | null>(null);
+  /** The session's latest assessed take of each bars and hands (see takeKey()): not capped, as takes are. */
+  private readonly latestTakes = new Map<string, PracticeTake>();
 
   private readonly onVisibilityChange = () => {
     if (this.document.visibilityState === 'hidden') {
@@ -157,6 +164,7 @@ export class PracticeSessionRecorder implements OnDestroy {
   setItem(item: PracticeItem | null, measureTotal?: number): void {
     this.endSession('left');
     this.lastTake.set(null);
+    this.previousTake.set(null);
     this.item = item;
     this.measureTotal = measureTotal;
   }
@@ -172,6 +180,7 @@ export class PracticeSessionRecorder implements OnDestroy {
       this.endSession('idle');
     }
     if (!this.session) {
+      this.latestTakes.clear(); // a take compares with those of its session
       this.session = {
         id: crypto.randomUUID(),
         userId: this.sessionStorage.getUserId(),
@@ -249,6 +258,11 @@ export class PracticeSessionRecorder implements OnDestroy {
     }
     this.mergeTake(session, take, snapshot);
     const apiTake = this.toApiTake(take, take.activeMs, snapshot, completed);
+    const key = takeKey(apiTake);
+    this.previousTake.set(this.latestTakes.get(key) ?? null);
+    if (apiTake.notesExpected) {
+      this.latestTakes.set(key, apiTake);
+    }
     if (session.takes.length < MAX_TAKES) {
       session.takes.push(apiTake);
     }

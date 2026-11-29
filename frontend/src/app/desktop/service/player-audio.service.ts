@@ -107,6 +107,11 @@ export class PlayerAudioService implements OnDestroy {
   private nextPending = 0;
   /** Latest time a note-on was queued in the synth for: a pause before it must cancel it (see pause()). */
   private lastQueuedNoteOn = 0;
+  /**
+   * Wait mode: the audio context time the transport paused at, for the due note (see pauseForWait()); Infinity
+   * while it is not paused for one. Transport events after it are ignored (see untilWaitPause()).
+   */
+  private waitPauseAt = Infinity;
   private soundFontAbortController?: AbortController;
   /** Set by start() in dev builds: the next note-on sets FIRST_SOUND_MARK. */
   private firstSoundPending = false;
@@ -368,8 +373,8 @@ export class PlayerAudioService implements OnDestroy {
     const noteDuration = note.duration * timeFactor;
     const transport = this.transport();
 
-    transport.schedule((time: number) => this.accompanimentNoteOn(channel, note.midi, note.velocity, time), noteStart + offset);
-    transport.schedule((time: number) => this.noteOff(channel, note.midi, time), noteStart + noteDuration + offset);
+    transport.schedule(this.untilWaitPause((time: number) => this.accompanimentNoteOn(channel, note.midi, note.velocity, time)), noteStart + offset);
+    transport.schedule(this.untilWaitPause((time: number) => this.noteOff(channel, note.midi, time)), noteStart + noteDuration + offset);
   }
 
   /**
@@ -487,8 +492,8 @@ export class PlayerAudioService implements OnDestroy {
 
       const transport = this.transport();
       await this.ngZone.runOutsideAngular(() => Tone.start());
-      if (transport.state !== 'started') {
-        this.ngZone.runOutsideAngular(() => transport.start());
+      if (transport.state !== 'started' || this.waitPauseAt !== Infinity) {
+        this.startTransport();
       }
     })();
 
@@ -506,28 +511,89 @@ export class PlayerAudioService implements OnDestroy {
    */
   resumeNow(): boolean {
     const transport = this.transport();
-    if (!this.spessasynth || this.audioContext?.state !== 'running' || transport.state !== 'paused') {
+    const paused = transport.state === 'paused' || this.waitPauseAt !== Infinity;
+    if (!this.spessasynth || this.audioContext?.state !== 'running' || !paused) {
       return false;
     }
-    this.ngZone.runOutsideAngular(() => transport.start());
+    this.startTransport();
     return true;
+  }
+
+  /**
+   * Starts the transport, or resumes it. A wait-mode pause is scheduled on the due note's tick, which may still be
+   * ahead when the student plays it (the transport callback runs a lookahead early): the transport then starts
+   * again just after that pause, which would otherwise stop it for good.
+   */
+  private startTransport(): void {
+    const transport = this.transport();
+    const at = this.waitPauseAt === Infinity ? undefined : Math.max(transport.now(), this.waitPauseAt + 0.001);
+    this.waitPauseAt = Infinity;
+    this.ngZone.runOutsideAngular(() => transport.start(at));
   }
 
   /**
    * Met en pause le transport
    */
   pause(): void {
+    const transport = this.transport();
+    this.cutSound();
+    transport.pause();
+    if (this.waitPauseAt !== Infinity) {
+      // Paused for a wait, 3/4 of a tick past the due note: back on its tick, for Play to schedule it again
+      transport.ticks = Math.floor(transport.getTicksAtTime(this.waitPauseAt));
+      this.waitPauseAt = Infinity;
+    }
+  }
+
+  /**
+   * Wait mode: pauses for the due note whose transport callback runs at audio context `time`. Not at now(), as
+   * pause() does: Tone's loop fires every tick up to now() + lookahead, pause or not, so the next notes would be
+   * expected (or sound) before the student played this one. Events of a later tick that Tone still fires are
+   * ignored, and fire again on resume. Tone rounds the tick it resumes on, and may fire the paused tick again:
+   * each event runs once at most (see untilWaitPause()), or the note just played would be expected again. The
+   * pause is 3/4 of a tick after `time`, so that the metronome (which repeats) rarely clicks twice.
+   * The sounds before the note stop on it; those of its tick (accompaniment, the other hand, the click) sound and
+   * hold until the student plays it: their note-offs come after the pause.
+   */
+  pauseForWait(time: number): void {
+    if (this.waitPauseAt !== Infinity) {
+      return; // another note of the same onset
+    }
+    const transport = this.transport();
+    this.waitPauseAt = time + 0.75 * 60 / (transport.bpm.value * transport.PPQ);
+    this.allSoundOff(Math.max(this.audioContext?.currentTime ?? 0, time - 0.001));
+    transport.pause(this.waitPauseAt);
+  }
+
+  /**
+   * `callback`, for a transport event that fires once: not run when the event is after a wait-mode pause, nor
+   * when a resume fires its tick again (see pauseForWait()). play() schedules everything anew.
+   */
+  private untilWaitPause(callback: (time: number) => void): (time: number) => void {
+    let done = false;
+    return (time: number) => {
+      if (!done && time <= this.waitPauseAt) {
+        done = true;
+        callback(time);
+      }
+    };
+  }
+
+  private cutSound(): void {
     this.spessasynth?.stopAll();
     // stopAll() does not touch the notes queued in the synth for the next lookahead: they would sound after the
     // pause, and their note-offs, still on the transport, would wait for the resume. All Sound Off, queued at the
     // time of the last of them (after them: the synth's queue keeps the order of equal times), cuts them at once.
-    const now = this.audioContext?.currentTime ?? 0;
-    if (this.spessasynth && this.lastQueuedNoteOn > now) {
-      for (let channel = 0; channel < MIDI_CHANNELS; channel++) {
-        this.spessasynth.controllerChange(channel, ALL_SOUND_OFF, 0, { time: this.lastQueuedNoteOn });
-      }
+    if (this.lastQueuedNoteOn > (this.audioContext?.currentTime ?? 0)) {
+      this.allSoundOff(this.lastQueuedNoteOn);
     }
-    this.transport().pause();
+  }
+
+  /** All Sound Off on every channel at audio context `time`: the notes started before it stop then. */
+  private allSoundOff(time: number): void {
+    for (let channel = 0; channel < MIDI_CHANNELS && this.spessasynth; channel++) {
+      this.spessasynth.controllerChange(channel, ALL_SOUND_OFF, 0, { time });
+    }
   }
 
   /**
@@ -537,6 +603,7 @@ export class PlayerAudioService implements OnDestroy {
     const transport = this.transport();
     const draw = this.draw();
     this.guide.allOff();
+    this.waitPauseAt = Infinity;
     transport.stop();
     transport.position = 0;
     this.clearSchedule();
@@ -556,18 +623,11 @@ export class PlayerAudioService implements OnDestroy {
    * Schedule la fin de la lecture
    */
   scheduleEnd(endTime: number, onEndCallback: () => void): void {
-    this.transport().schedule(() => {
+    this.transport().schedule(this.untilWaitPause(() => {
       this.spessasynth?.stopAll();
       this.guide.allOff();
       onEndCallback();
-    }, endTime);
-  }
-
-  /**
-   * Obtient le temps actuel du transport
-   */
-  getCurrentTime(): number {
-    return this.transport().seconds;
+    }), endTime);
   }
 
   /**
@@ -581,7 +641,7 @@ export class PlayerAudioService implements OnDestroy {
    * Schedule une callback à un temps donné
    */
   schedule(callback: (time: number) => void, time: number): void {
-    this.transport().schedule(callback, time);
+    this.transport().schedule(this.untilWaitPause(callback), time);
   }
 
   /**
@@ -638,21 +698,22 @@ export class PlayerAudioService implements OnDestroy {
     // Note start: one transport event for the sound, the assessment and the pause decision. They run here, not in
     // a Tone.Draw callback, which Draw drops when it is more than its expiration late: a wait-mode expectation
     // must never be lost. The callback schedules the visual work (cursor, key lights) on Draw itself.
-    transport.schedule((time: number) => {
+    transport.schedule(this.untilWaitPause((time: number) => {
       if (sounds) {
         this.scoreNoteOn(note.midi, note.velocity, time);
       }
       if (guides) {
         this.guide.noteOn(note.midi, note.velocity, guideHand, this.contextToPerformanceMs(time));
       }
+      // Keyed by its due time: the notes of a chord (both hands) make one onset
       const liveStatus = isHandAwaited
-        ? this.assess.learnExpectation(this.getCurrentTime(), scheduleEndTime, note, hand)
+        ? this.assess.learnExpectation(scheduleStartTime, scheduleEndTime, note, hand)
         : this.assess.getExpectation();
       callbacks.onNoteStart(time, note, liveStatus);
-    }, scheduleStartTime);
+    }), scheduleStartTime);
 
     // Note end (piano audio stop; the callback turns the key light off)
-    transport.schedule((time: number) => {
+    transport.schedule(this.untilWaitPause((time: number) => {
       if (sounds) {
         this.scoreNoteOff(note.midi, time);
       }
@@ -660,7 +721,7 @@ export class PlayerAudioService implements OnDestroy {
         this.guide.noteOff(note.midi, guideHand, this.contextToPerformanceMs(time));
       }
       callbacks.onNoteEnd(time, note, this.assess.getExpectation());
-    }, scheduleEndTime);
+    }), scheduleEndTime);
   }
 
   // --- sound, by mixer bus (audio-mixer.service.ts) ------------------------------------------------------------
@@ -795,6 +856,9 @@ export class PlayerAudioService implements OnDestroy {
     if (this.state.playConfiguration.useMetronome) {
       let beatInBar = 0;
       transport.scheduleRepeat((time: number) => {
+        if (time > this.waitPauseAt) {
+          return; // after a wait-mode pause: fires again on resume
+        }
         const currentBeat = beatInBar;
         beatInBar = (beatInBar + 1) % beatsPerBar;
         this.playMetronomeClick(currentBeat === 0, METRONOME_FULL_VELOCITY, time); // at the metronome's level

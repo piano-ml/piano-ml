@@ -356,6 +356,16 @@ app-workbench ::-webkit-scrollbar {
   to { opacity: 1; transform: scale(1); }
 }
 
+/* Over the score, for the take summary: a size container, which it is moved in (take-summary.component.css) */
+.wb-take-summary-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  container-type: size;
+  pointer-events: none;
+  overflow: hidden;
+}
+
 /* The keyboard fades in and out (shown, hidden, or while wait mode waits); opacity only, no motion */
 .wb-keyboard-enter {
   animation: wb-keyboard-fade 250ms ease-out;
