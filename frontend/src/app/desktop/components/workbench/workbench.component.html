@@ -205,9 +205,18 @@
 
 
   @if (!(loading$ | async)) {
-  <div (click)="startStop()" class="bg-white flex-grow overflow-y-auto score-container">
-    @if (showOsmd) {
-    <app-osmd [scoreData]="scoreData" [musicXml]="musicXml" (loadingChange)="onOsmdLoadingChange($event)"></app-osmd>
+  <div class="relative flex flex-col flex-grow min-h-0">
+    <div (click)="startStop()" class="bg-white flex-grow overflow-y-auto score-container">
+      @if (showOsmd) {
+      <app-osmd [scoreData]="scoreData" [musicXml]="musicXml" (loadingChange)="onOsmdLoadingChange($event)"></app-osmd>
+      }
+    </div>
+    @if (takeSummary(); as summary) {
+    <!-- The end of a pass, in the count-in's look: in the middle, then in the corner, out of the score's way -->
+    <div class="wb-take-summary-layer" animate.enter="wb-beat-enter" animate.leave="wb-beat-leave">
+      <app-take-summary [take]="summary.take" [previous]="summary.previous" [bpm]="tempo"
+        [compact]="takeSummaryCompact()" (toggle)="toggleTakeSummary()" />
+    </div>
     }
   </div>
   }
