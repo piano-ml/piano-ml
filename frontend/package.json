@@ -89,7 +89,7 @@
     "concurrently": "^10.0.7",
     "nodemon": "^3.1.10",
     "postcss": "^8.5.14",
-    "typescript": "~6.0.3",
+    "typescript": "~7.0.2",
     "vitest": "^5.0.0"
   }
 }
