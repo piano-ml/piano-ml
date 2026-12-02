@@ -6,6 +6,7 @@ import os
 import tempfile
 import xml.etree.ElementTree as ET
 from music21 import converter, metadata
+from theoretical_keys import respell_theoretical_keys
 
 
 # --- Ornaments handling: detect and remove ornament tags like <trill-mark/> while keeping the <note> ---
@@ -226,7 +227,8 @@ def clean_musicxml_optimized(xml_text):
         'credits': 0,
         'creators': 0,
         'movement_title': 0,
-        'print_new_page': 0
+        'print_new_page': 0,
+        'theoretical_keys': 0
     }
 
     # Parser une seule fois avec ElementTree
@@ -269,6 +271,9 @@ def clean_musicxml_optimized(xml_text):
                     stats['print_new_page'] += 1
                     continue
 
+
+    # Keys of more than 7 sharps or flats: respelled, renderers cannot draw them (OSMD threw on E# minor)
+    stats['theoretical_keys'] = respell_theoretical_keys(root)
 
     # Sérialiser une seule fois
     cleaned_bytes = ET.tostring(root, encoding='utf-8', xml_declaration=True)
@@ -337,6 +342,8 @@ def process_musicxml(path, title, composer):
         print(f"Removed {stats['movement_title']} movement-title element(s)")
     if stats['print_new_page'] > 0:
         print(f"Removed {stats['print_new_page']} print new-page element(s)")
+    if stats['theoretical_keys'] > 0:
+        print(f"Respelled {stats['theoretical_keys']} theoretical key(s)")
 
     # Parser depuis un fichier temporaire (plus fiable avec music21)
     with tempfile.NamedTemporaryFile('w', suffix='.musicxml', delete=False, encoding='utf-8') as tmp:
