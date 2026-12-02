@@ -22,6 +22,7 @@ import { HttpClient, provideHttpClient, withInterceptors, withNoXsrfProtection, 
 import { authInterceptor } from './account/interceptors/auth.interceptor';
 import { xsrfInterceptor } from './account/interceptors/xsrf.interceptor';
 import { errorReportInterceptor } from './core/error-reporting/error-report.interceptor';
+import { acceptLanguageInterceptor } from './core/http/accept-language.interceptor';
 import { provideErrorReporting } from './core/error-reporting/provide-error-reporting';
 
 import { provideApi } from './core/api';
@@ -39,7 +40,8 @@ export const appConfig: ApplicationConfig = {
     provideI18n(),
     // CSRF: xsrfInterceptor replaces Angular's built-in XSRF support, which skips absolute API URLs.
     // errorReportInterceptor first: outermost, it sees the final outcome (after the CSRF retry).
-    provideHttpClient(withXhr(), withNoXsrfProtection(), withInterceptors([errorReportInterceptor, xsrfInterceptor, authInterceptor])),
+    provideHttpClient(withXhr(), withNoXsrfProtection(),
+      withInterceptors([errorReportInterceptor, acceptLanguageInterceptor, xsrfInterceptor, authInterceptor])),
     provideErrorReporting(),
     provideApi({ basePath: environment.api, withCredentials: true }),
     provideNgIconLoader(name => {
