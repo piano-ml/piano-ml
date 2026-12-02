@@ -37,6 +37,10 @@ jobs:
         java-version: '25'
         distribution: 'temurin'
         cache: maven
+    # The import scripts' tests (scripts/tests/test_*.py): standard library only, the runner's Python is enough
+    - name: Import script tests
+      working-directory: ./backend
+      run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
     - name: Build & test
       working-directory: ./backend
       run: mvn --batch-mode --update-snapshots verify
