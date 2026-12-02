@@ -1,4 +1,4 @@
-"""Run from backend/: python3 -m unittest discover -s scripts/tests -p 'test_*.py' (CI does, tests.yaml)"""
+"""Run from backend/: python3 -m unittest discover -s scripts/tests -p 'test_*.py' (CI runs it: .github/workflows/test.yaml)"""
 import sys
 import unittest
 import xml.etree.ElementTree as ET
