@@ -63,12 +63,14 @@
                 <button (click)="startTour()" class="btn btn-desktop m-1" id="help-tour">
                   <ng-icon name="bootstrapQuestionCircle" class="svg-button" />
                 </button>
+                @if (fullscreenSupported) {
                 <div class="m-1" id="fullscreen">
                   <label class="btn-desktop wb-toggle">
-                    <input type="checkbox" [checked]="isFullscreen" (change)="toggleFullscreen()" />
+                    <input #fullscreenToggle type="checkbox" [checked]="isFullscreen" (change)="toggleFullscreen(fullscreenToggle)" />
                     <ng-icon name="bootstrapFullscreen" class="svg-button" />
                   </label>
                 </div>
+                }
                 <button (click)="showInfo()" class="btn btn-desktop m-1" id="score-info">
                   <ng-icon name="bootstrapInfoCircleFill" class="svg-button" />
                 </button>
