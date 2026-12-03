@@ -117,3 +117,22 @@ before writing the Caddyfile: it stops instead of letting Caddy fail Let's Encry
 systemctl start pianoml-sitemap.service    # rebuild now
 journalctl -u pianoml-sitemap.service       # what happened
 ```
+
+## Automatic deploys
+
+`pianoml-autodeploy.timer` (role `autodeploy`, environments in `autodeploy_envs`) checks every 2 minutes for new
+images: staging follows `:develop`, prod follows `:main`. So a merge into `develop` reaches poney.pianoml.org, and a
+merged release PR reaches pianoml.org, a few minutes after CI pushes the images.
+
+- Only the app services (frontend, backend, worker) are updated: `docker compose pull`, then `up -d` for those whose
+  container is not on the image the tag points to; the backend must report it started within 5 minutes; unused
+  images are removed. The backend restarts, so its API is unavailable for about 15 seconds.
+- Postgres, the edge Caddy and every configuration change (compose file, `.env`, `postgresql.conf`, Caddyfile, roles)
+  still need `ansible-playbook deploy.yml`.
+- No inbound access and no secret in GitHub: the host pulls public images from GHCR.
+
+```sh
+journalctl -u pianoml-autodeploy.service            # what was deployed, when
+DRY_RUN=1 /usr/local/sbin/pianoml-autodeploy        # what it would deploy now
+systemctl stop pianoml-autodeploy.timer             # pause (until the next deploy.yml); for good: autodeploy_envs: []
+```

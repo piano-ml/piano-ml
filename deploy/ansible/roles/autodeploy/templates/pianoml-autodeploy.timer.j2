@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=PianoML: check for new images every {{ autodeploy_interval }}
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec={{ autodeploy_interval }}
+
+[Install]
+WantedBy=timers.target
