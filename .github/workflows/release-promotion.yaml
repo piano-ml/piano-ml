@@ -97,8 +97,8 @@ jobs:
           set -euo pipefail
 
           # Skip if target already has the same content as source (nothing to promote).
-          # Compare trees, not ancestry: releases are squash-merged, so source
-          # commits never become ancestors of target even when fully promoted.
+          # Compare trees, not ancestry: the release PR adds its own merge commit (and older releases
+          # were squashed), so only the content tells whether everything is promoted.
           if git diff --quiet "origin/$TARGET_BRANCH" "origin/$SOURCE_BRANCH"; then
             echo "$TARGET_BRANCH already has the same content as $SOURCE_BRANCH. Nothing to promote."
             echo "needed=false" >> "$GITHUB_OUTPUT"
@@ -188,18 +188,21 @@ jobs:
           git fetch origin "$SOURCE_BRANCH" "$TARGET_BRANCH"
           MERGE_BASE=$(git merge-base "origin/$SOURCE_BRANCH" "origin/$TARGET_BRANCH")
 
-          # Build a deterministic promotion branch from target + squash(source).
-          # This keeps the PR commit tab clean (single release commit).
+          # Build a deterministic promotion branch: target + a real merge of the source commit, so the
+          # source's commits reach target with the release (a squash would replace them with one commit and
+          # lose the history). Same content as a squash: the merged tree is identical.
+          # Usually target is an ancestor of source (post-release-sync.yaml merges main back into develop):
+          # the merge is a fast-forward and the branch is the source commit itself, whose tree build.yaml
+          # already built and tested (the release then only retags its images). A hotfix on target that
+          # source does not have yet makes a merge commit instead, as the squash did.
           git checkout -B "$PROMOTION_BRANCH" "origin/$TARGET_BRANCH"
-          if git merge --squash --no-commit "origin/$SOURCE_BRANCH"; then
-            if git diff --cached --quiet; then
-              echo "No content changes to promote after squash."
-            else
-              git commit -m "Release: promote $SOURCE_BRANCH to $TARGET_BRANCH"
+          if git merge --no-edit -m "Release: promote $SOURCE_BRANCH to $TARGET_BRANCH" "$SOURCE_SHA"; then
+            if git diff --quiet "origin/$TARGET_BRANCH" HEAD; then
+              echo "No content changes to promote."
             fi
           else
             git merge --abort || true
-            echo "Squash promotion from $SOURCE_BRANCH to $TARGET_BRANCH has conflicts." >&2
+            echo "Promotion from $SOURCE_BRANCH to $TARGET_BRANCH has conflicts." >&2
             exit 1
           fi
 
@@ -207,11 +210,10 @@ jobs:
           git push --force-with-lease origin "$PROMOTION_BRANCH"
 
           # List commits on the DIRECT ancestry path from merge-base to the source branch tip.
-          # --ancestry-path excludes commits that are reachable from the source branch via old
-          # diverged develop commits that were already squash-merged into main in a previous
-          # release: without this flag, those commits would appear because they are reachable
-          # from develop (via the post-release merge commit) but not from main (squash has a
-          # single parent, so the original develop commits are not in main's ancestry).
+          # --ancestry-path excludes the develop commits of releases made before promotions kept the
+          # history (they were squash-merged, so main does not have them in its ancestry): reachable
+          # from develop via the post-release merge commits, they would otherwise be listed again.
+          # Once a release has merged develop for real, merge-base is the last promoted commit.
           COMMIT_SHAS=$(git log --ancestry-path --pretty=format:"%H" "$MERGE_BASE..origin/$SOURCE_BRANCH")
 
           # For each commit on the direct path, find if it is the merge commit of a PR and
