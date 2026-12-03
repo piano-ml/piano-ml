@@ -51,7 +51,7 @@ class PackServiceScriptsTest {
     PackService service = new PackService();
     ReflectionTestUtils.setField(service, "s3Client", s3Client);
     ReflectionTestUtils.setField(service, "workloadRepository", workloadRepository);
-    ReflectionTestUtils.setField(service, "cloudRunJobService", cloudRunJobService);
+    ReflectionTestUtils.setField(service, "workloadLauncher", cloudRunJobService);
     ReflectionTestUtils.setField(service, "bucketName", "test-bucket");
     ReflectionTestUtils.setField(service, "scriptsDir", scriptsDir.toString());
     return service;

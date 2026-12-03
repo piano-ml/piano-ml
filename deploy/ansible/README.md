@@ -8,6 +8,9 @@ The host runs two PianoML environments behind one edge Caddy:
 | staging     | `:develop`  | poney.pianoml.org | api.poney.pianoml.org | `/opt/pianoml/staging` |
 
 - Each environment is the root `docker-compose.yaml` with its own `.env` and Postgres (`data/postgres`).
+- PDF and image imports (OMR) run in each environment's `worker` service: the backend image with
+  `--watch-workloads`, polling for PENDING workloads (`workload.launcher=queue` in the `poney` profile). On
+  Google Cloud the backend starts the Cloud Run job instead (`workload.launcher` unset: `cloud-run`).
 - The edge stack (`deploy/edge`, in `/opt/pianoml/edge`) holds ports 80/443 and the Let's Encrypt
   certificates (`data/tls`). It proxies to `pianoml-<env>-frontend` / `pianoml-<env>-backend` on the shared
   `pianoml-edge` network.
