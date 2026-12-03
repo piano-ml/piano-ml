@@ -1,0 +1,26 @@
+# Ansible: poney.pianoml.org
+
+The host has no sudo: Ansible connects as `root` with an SSH key (`inventory.yml`).
+
+```sh
+cd deploy/ansible
+ansible-galaxy collection install -r requirements.yml
+
+# Equip a fresh Debian 13 host: upgrades, unattended security updates, key-only SSH, nftables firewall
+# (22, 80, 443 in), Docker + compose plugin from download.docker.com, log rotation, weekly image prune.
+ansible-playbook site.yml
+
+# Deploy PianoML: docker-compose.yaml, deploy/Caddyfile and deploy/postgres-init to /opt/pianoml, .env from
+# group_vars/poney, ./data directories, then pull the :main images and start the stack.
+ansible-playbook deploy.yml --ask-vault-pass
+```
+
+Before the first deploy:
+
+- set `pianoml_acme_email` in `group_vars/poney/vars.yml`;
+- copy `group_vars/poney/vault.example.yml` to `vault.yml`, fill it in and `ansible-vault encrypt` it (never
+  commit it unencrypted);
+- point the DNS of `pianoml_site_host` and `pianoml_api_host` to the host, or Caddy cannot get certificates.
+
+The firewall only filters traffic to the host: ports published by containers bypass it (Docker forwards them),
+so only Caddy publishes ports in `docker-compose.yaml`.

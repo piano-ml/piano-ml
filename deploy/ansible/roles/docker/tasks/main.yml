@@ -1,0 +1,44 @@
+# Docker's own repository (Debian's docker.io lags behind and has no compose v2 plugin).
+- name: Add the Docker repository
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: https://download.docker.com/linux/debian
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: stable
+    architectures: amd64
+    signed_by: https://download.docker.com/linux/debian/gpg
+
+- name: Install Docker and the compose plugin
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+
+# Container logs are rotated: the default json-file driver grows without limit.
+- name: Configure the Docker daemon
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: "{{ docker_daemon | to_nice_json }}\n"
+    mode: "0644"
+  notify: Restart Docker
+
+- name: Start Docker at boot
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+# Old images pile up with every :main pull.
+- name: Prune unused images weekly
+  ansible.builtin.copy:
+    dest: /etc/cron.weekly/docker-image-prune
+    content: |
+      #!/bin/sh
+      docker image prune --all --force --filter "until=168h" > /dev/null
+    mode: "0755"

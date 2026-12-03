@@ -1,0 +1,50 @@
+- name: Check the required settings
+  ansible.builtin.assert:
+    that:
+      - vault_postgres_password | default('') | length >= 16
+      - vault_jwt_secret | default('') | length >= 32
+      - pianoml_acme_email | length > 0
+    fail_msg: Set pianoml_acme_email (group_vars/poney/vars.yml), vault_postgres_password and vault_jwt_secret (group_vars/poney/vault.yml, see vault.example.yml).
+    quiet: true
+
+- name: Create the deployment directories
+  ansible.builtin.file:
+    path: "{{ pianoml_dir }}/{{ item }}"
+    state: directory
+    mode: "0750"
+  loop:
+    - ""
+    - deploy
+    - deploy/postgres-init
+    # State (bind mounts), created here so Docker does not create them on its own.
+    - data
+    - data/postgres
+    - data/tls
+    - data/caddy-config
+
+- name: Copy the compose file and its configuration
+  ansible.builtin.copy:
+    src: "{{ pianoml_repo_root }}/{{ item.src }}"
+    dest: "{{ pianoml_dir }}/{{ item.src }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { src: docker-compose.yaml, mode: "0644" }
+    - { src: deploy/Caddyfile, mode: "0644" }
+    - { src: deploy/postgres-init/01-schema.sh, mode: "0755" }
+  register: pianoml_files
+
+- name: Write the environment (.env)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ pianoml_dir }}/.env"
+    mode: "0600"
+  register: pianoml_env
+
+- name: Pull the images and start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ pianoml_dir }}"
+    pull: always
+    state: present
+    remove_orphans: true
+    # Picks up a changed Caddyfile or .env (containers are recreated only when their config changed otherwise).
+    recreate: "{{ 'always' if pianoml_files is changed or pianoml_env is changed else 'auto' }}"

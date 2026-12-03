@@ -1,0 +1,7 @@
+# The host has no sudo: Ansible connects as root (key-based SSH).
+all:
+  children:
+    poney:
+      hosts:
+        poney.pianoml.org:
+          ansible_user: root

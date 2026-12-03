@@ -1,0 +1,4 @@
+# nft -f, not a service restart: the service's stop flushes the whole ruleset, Docker's included.
+- name: Load the firewall
+  ansible.builtin.command: nft -f /etc/nftables.conf
+  changed_when: true
