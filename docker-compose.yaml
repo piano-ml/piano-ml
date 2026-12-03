@@ -3,6 +3,8 @@
 #   cp .env.example .env   # then fill it in (pushed by Ansible on the server)
 #   docker compose pull && docker compose up -d
 #
+# Images: the GHCR builds of a branch (IMAGE_TAG: develop or main, see .github/workflows/build.yaml).
+#
 # State lives in ./data (bind mounts, back it up): ./data/postgres, ./data/tls (certificates), ./data/caddy-config.
 # Only Caddy publishes ports; the other services are reachable on the compose network only.
 
@@ -27,7 +29,7 @@ services:
       - backend
 
   frontend:
-    image: ghcr.io/piano-ml/pianoml-fe:main
+    image: ghcr.io/piano-ml/pianoml-fe:${IMAGE_TAG:-develop}
     restart: unless-stopped
     environment:
       # Read at startup: the API the browser and SSR call, and the hosts SSR accepts.
@@ -36,7 +38,7 @@ services:
       PORT: "4000"
 
   backend:
-    image: ghcr.io/piano-ml/pianoml:main
+    image: ghcr.io/piano-ml/pianoml:${IMAGE_TAG:-develop}
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: poney

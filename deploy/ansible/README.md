@@ -11,7 +11,8 @@ ansible-galaxy collection install -r requirements.yml
 ansible-playbook site.yml
 
 # Deploy PianoML: docker-compose.yaml, deploy/Caddyfile and deploy/postgres-init to /opt/pianoml, .env from
-# group_vars/poney, ./data directories, then pull the :main images and start the stack.
+# group_vars/poney, ./data directories, then pull the images
+# (pianoml_image_tag: develop or main) and start the stack.
 ansible-playbook deploy.yml --vault-password-file ~/.ansible/pianoml-vault-pass
 ```
 

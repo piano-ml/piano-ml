@@ -1,3 +1,5 @@
+# GHCR image tag (branch build): develop or main.
+pianoml_image_tag: develop
 pianoml_site_host: poney.pianoml.org
 pianoml_api_host: api.poney.pianoml.org
 # Let's Encrypt account email (expiry notices), kept in the vault.
