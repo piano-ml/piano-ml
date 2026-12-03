@@ -3,7 +3,7 @@ import { Injectable, Injector, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRouteSnapshot, Router } from '@angular/router';
 import { ErrorReportCreate, ErrorReportLevel, ErrorReportService } from '../api';
-import { ERROR_REPORTING_CONFIG, SKIP_ERROR_REPORT, isCrawler, sanitizeUrl } from './error-reporting.config';
+import { ERROR_REPORTING_CONFIG, SKIP_ERROR_REPORT, isCrawler, isFromExtension, sanitizeUrl } from './error-reporting.config';
 
 /** What the app knows about an error; the reporter adds url, route and release. */
 export interface ErrorReportInput {
@@ -43,6 +43,9 @@ export class ErrorReporter {
         return;
       }
       const e = error instanceof Error ? error : null;
+      if (isFromExtension(e?.stack)) {
+        return;
+      }
       this.report({
         message: e ? e.message : stringify(error),
         exceptionType: e ? e.name || e.constructor?.name : typeof error,
