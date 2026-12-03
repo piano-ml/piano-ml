@@ -78,29 +78,50 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The commit to promote. Called from build.yaml: exactly the commit that build tested and built
+      # (github.sha), so the release PR always points to a tree with images and main only retags them. By hand:
+      # the source branch tip.
       - name: Fetch branches
         id: fetch
         env:
+          EVENT_NAME: ${{ github.event_name }}
           SOURCE_BRANCH: ${{ steps.branches.outputs.source_branch }}
           TARGET_BRANCH: ${{ steps.branches.outputs.target_branch }}
         run: |
           set -euo pipefail
           git fetch origin "$SOURCE_BRANCH" "$TARGET_BRANCH"
-          echo "source_sha=$(git rev-parse "origin/$SOURCE_BRANCH")" >> "$GITHUB_OUTPUT"
+          TIP=$(git rev-parse "origin/$SOURCE_BRANCH")
+          SOURCE_SHA="$TIP"
+          STALE=false
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            SOURCE_SHA="$GITHUB_SHA"
+            # The branch moved on while this build ran: the build of the newer commit promotes it.
+            [[ "$TIP" == "$GITHUB_SHA" ]] || STALE=true
+          fi
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "stale=$STALE" >> "$GITHUB_OUTPUT"
 
       - name: Check if promotion is needed
         id: check
         env:
           SOURCE_BRANCH: ${{ steps.branches.outputs.source_branch }}
           TARGET_BRANCH: ${{ steps.branches.outputs.target_branch }}
+          SOURCE_SHA: ${{ steps.fetch.outputs.source_sha }}
+          STALE: ${{ steps.fetch.outputs.stale }}
         run: |
           set -euo pipefail
+
+          if [[ "$STALE" == "true" ]]; then
+            echo "$SOURCE_BRANCH moved past $SOURCE_SHA: the newer commit's build promotes it."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
           # Skip if target already has the same content as source (nothing to promote).
           # Compare trees, not ancestry: the release PR adds its own merge commit (and older releases
           # were squashed), so only the content tells whether everything is promoted.
-          if git diff --quiet "origin/$TARGET_BRANCH" "origin/$SOURCE_BRANCH"; then
-            echo "$TARGET_BRANCH already has the same content as $SOURCE_BRANCH. Nothing to promote."
+          if git diff --quiet "origin/$TARGET_BRANCH" "$SOURCE_SHA"; then
+            echo "$TARGET_BRANCH already has the same content as $SOURCE_SHA. Nothing to promote."
             echo "needed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -112,6 +133,7 @@ jobs:
         env:
           SOURCE_BRANCH: ${{ steps.branches.outputs.source_branch }}
           TARGET_BRANCH: ${{ steps.branches.outputs.target_branch }}
+          SOURCE_SHA: ${{ steps.fetch.outputs.source_sha }}
         run: |
           set -euo pipefail
 
@@ -119,7 +141,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git checkout -B "$TARGET_BRANCH" "origin/$TARGET_BRANCH"
-          if git merge --no-commit "origin/$SOURCE_BRANCH"; then
+          if git merge --no-commit "$SOURCE_SHA"; then
             if [[ -f .git/MERGE_HEAD ]]; then
               git merge --abort
             fi
@@ -186,7 +208,7 @@ jobs:
 
           # Find the merge base (last common commit between develop and main)
           git fetch origin "$SOURCE_BRANCH" "$TARGET_BRANCH"
-          MERGE_BASE=$(git merge-base "origin/$SOURCE_BRANCH" "origin/$TARGET_BRANCH")
+          MERGE_BASE=$(git merge-base "$SOURCE_SHA" "origin/$TARGET_BRANCH")
 
           # Build a deterministic promotion branch: target + a real merge of the source commit, so the
           # source's commits reach target with the release (a squash would replace them with one commit and
@@ -214,7 +236,7 @@ jobs:
           # history (they were squash-merged, so main does not have them in its ancestry): reachable
           # from develop via the post-release merge commits, they would otherwise be listed again.
           # Once a release has merged develop for real, merge-base is the last promoted commit.
-          COMMIT_SHAS=$(git log --ancestry-path --pretty=format:"%H" "$MERGE_BASE..origin/$SOURCE_BRANCH")
+          COMMIT_SHAS=$(git log --ancestry-path --pretty=format:"%H" "$MERGE_BASE..$SOURCE_SHA")
 
           # For each commit on the direct path, find if it is the merge commit of a PR and
           # collect PR titles. Skip bot sync commits (direct pushes, no associated PR).
