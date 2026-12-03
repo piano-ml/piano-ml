@@ -69,15 +69,16 @@ services:
       - ./data/postgres:/var/lib/postgresql
       # First start only (empty data directory): the schema Liquibase migrates into.
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+      # The whole server configuration, tuned in the repository (deploy/postgres/postgresql.conf).
+      - ./deploy/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 10
-    # Small server: low memory footprint.
-    command: >
-      postgres
-      -c shared_buffers=128MB
-      -c max_connections=50
-      -c work_mem=4MB
-      -c maintenance_work_mem=64MB
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
+    # The resources postgresql.conf is sized for: change both together.
+    cpus: 1
+    mem_limit: 2g
+    # Shared memory segments (Docker's default /dev/shm is 64 MB).
+    shm_size: 256m

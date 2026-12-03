@@ -17,6 +17,7 @@
     - path: deploy
     # Read by the postgres user of the db container (first start).
     - { path: deploy/postgres-init, mode: "0755" }
+    - { path: deploy/postgres, mode: "0755" }
     # State (bind mounts), created here so Docker does not create them on its own.
     - path: data
     - path: data/tls
@@ -40,6 +41,7 @@
     - { src: docker-compose.yaml, mode: "0644" }
     - { src: deploy/Caddyfile, mode: "0644" }
     - { src: deploy/postgres-init/01-schema.sh, mode: "0755" }
+    - { src: deploy/postgres/postgresql.conf, mode: "0644" }
   register: pianoml_files
 
 - name: Write the environment (.env)
