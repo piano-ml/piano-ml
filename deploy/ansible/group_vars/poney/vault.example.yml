@@ -8,6 +8,9 @@ vault_envs:
   prod:
     postgres_password: ""
     jwt_secret: ""
+    # Optional: this environment's own R2 keys (else the shared vault_s3_* below).
+    s3_access_key: ""
+    s3_secret_key: ""
   staging:
     postgres_password: ""
     jwt_secret: ""
