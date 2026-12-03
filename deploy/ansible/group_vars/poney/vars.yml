@@ -21,3 +21,7 @@ pianoml_envs:
 # Environments whose sitemaps are built every night from their own backend (role sitemap) and served by the edge
 # Caddy at /sitemap*.xml. The URLs inside are https://pianoml.org (frontend/scripts/generate-sitemap.js).
 sitemap_envs: [prod]
+
+# Environments deployed automatically when CI pushes new images of their image_tag (role autodeploy, every 2 min):
+# staging on each merge into develop, prod on each merge of a release PR into main. Remove one to deploy it by hand.
+autodeploy_envs: [staging, prod]
