@@ -1,2 +1,4 @@
 pianoml_root: /opt/pianoml
 pianoml_repo_root: "{{ playbook_dir }}/../.."
+# Public resolver for the DNS check (what Let's Encrypt sees, not a local cache).
+edge_dns_resolver: 1.1.1.1

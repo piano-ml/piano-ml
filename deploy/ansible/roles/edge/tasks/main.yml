@@ -22,6 +22,48 @@
     dest: "{{ pianoml_root }}/edge/docker-compose.yaml"
     mode: "0644"
 
+# Caddy asks Let's Encrypt for a certificate as soon as a name is listed: a name whose public DNS still points
+# elsewhere (an old A record, a leftover AAAA) fails validation, and repeated failures hit Let's Encrypt's rate
+# limits. Every name must resolve, on a public resolver, to this host's addresses only.
+- name: List the host names
+  ansible.builtin.set_fact:
+    edge_hosts: >-
+      {%- set hosts = [] -%}
+      {%- for env in pianoml_envs.values() -%}
+      {%- set _ = hosts.extend([env.site_host, env.api_host] + env.site_aliases | default([])
+                               + env.site_redirects | default([])) -%}
+      {%- endfor -%}
+      {{ hosts }}
+    edge_addresses:
+      A: ["{{ ansible_facts.default_ipv4.address }}"]
+      AAAA: ["{{ ansible_facts.default_ipv6.address | default('') }}"]
+
+- name: Resolve the host names (public DNS)
+  ansible.builtin.command: dig +short {{ item.0 }} {{ item.1 }} @{{ edge_dns_resolver }}
+  delegate_to: localhost
+  loop: "{{ ['A', 'AAAA'] | product(edge_hosts) | list }}"
+  loop_control:
+    label: "{{ item.0 }} {{ item.1 }}"
+  register: edge_dns
+  changed_when: false
+
+- name: Check every host name points to this host
+  ansible.builtin.assert:
+    that:
+      - item.item.0 == 'AAAA' or edge_ips | length > 0
+      - edge_ips | difference(edge_addresses[item.item.0]) | length == 0
+    fail_msg: >-
+      {{ item.item.1 }} {{ item.item.0 }} resolves to {{ edge_ips | join(', ') or 'nothing' }}, expected
+      {{ edge_addresses[item.item.0] | join(', ') }}{{ ' (or no AAAA record)' if item.item.0 == 'AAAA' else '' }}.
+      Fix the DNS first (or wait for it to propagate).
+    quiet: true
+  vars:
+    # CNAME targets end with a dot: only the addresses.
+    edge_ips: "{{ item.stdout_lines | reject('search', '\\.$') | list }}"
+  loop: "{{ edge_dns.results }}"
+  loop_control:
+    label: "{{ item.item.0 }} {{ item.item.1 }}"
+
 - name: Write the Caddyfile
   ansible.builtin.template:
     src: Caddyfile.j2
