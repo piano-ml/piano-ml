@@ -19,19 +19,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Images are also tagged tree-<git tree hash>: the exact source they were built and tested from. A push to main
-  # whose tree already has both images (the usual release: main gets develop's tree through the promotion PR)
-  # reuses them instead of testing and building the same source again (job retag). Anything else on main (a hotfix
-  # merged into main, a tree develop never built) goes through the full pipeline as before.
+  # Everything is keyed on the git tree hash (the exact source), so the same source is never tested or built twice:
+  #  - main, both images already tagged tree-<hash> (the usual release: the promotion PR gives main develop's
+  #    tree): they are retagged :main (job retag), nothing else runs;
+  #  - otherwise, the tests of this exact tree already passed in a pull request of this repository (the PR merged
+  #    into its base, and the base has not moved since): its jar and dist artifacts are reused and only the images
+  #    are built (tested_run);
+  #  - anything else (the base moved, a hotfix, a tree no PR tested): the full pipeline.
   source:
     name: Source tree
     runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: read
+      actions: read
     outputs:
       tree: ${{ steps.tree.outputs.tree }}
       reuse: ${{ steps.reuse.outputs.reuse }}
+      tested_run: ${{ steps.tested.outputs.run }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,7 +65,37 @@ jobs:
             reuse=true
           fi
           echo "reuse=${reuse}" >> "$GITHUB_OUTPUT"
-          echo "### Source tree \`${TREE}\`: $([ "$reuse" = true ] && echo 'images reused (retag)' || echo 'full build')" >> "$GITHUB_STEP_SUMMARY"
+
+      # The jar and the dist are uploaded only once their tests passed (test.yaml), and kept 7 days. Only runs of
+      # this repository count: a fork's pull request could upload artifacts built by a workflow of its own.
+      - name: Tests of this tree already passed?
+        id: tested
+        if: steps.reuse.outputs.reuse != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REPO_ID: ${{ github.repository_id }}
+          TREE: ${{ steps.tree.outputs.tree }}
+        run: |
+          set -euo pipefail
+          # Runs of this repository holding an unexpired artifact of that name, newest first.
+          runs() {
+            gh api "repos/${REPO}/actions/artifacts?name=$1&per_page=50" --jq \
+              "[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == ${REPO_ID}) | .workflow_run.id] | unique | reverse | .[]"
+          }
+          run=$(comm -12 <(runs "backend-jar-${TREE}" | sort) <(runs "frontend-dist-${TREE}" | sort) | sort -rn | head -1)
+          echo "run=${run}" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          TREE: ${{ steps.tree.outputs.tree }}
+          REUSE: ${{ steps.reuse.outputs.reuse }}
+          RUN: ${{ steps.tested.outputs.run }}
+        run: |
+          if [ "$REUSE" = true ]; then what='images reused (retag)'
+          elif [ -n "$RUN" ]; then what="tests already passed in run ${RUN}: images built from its artifacts"
+          else what='full pipeline'; fi
+          echo "### Source tree \`${TREE}\`: ${what}" >> "$GITHUB_STEP_SUMMARY"
 
   # The release path: copies the tree-tagged images (built, smoke tested and deployed to staging from develop) to
   # :main in the registry. Nothing is pulled or rebuilt, so :main is exactly the image staging ran.
@@ -99,7 +134,7 @@ jobs:
 
   tests:
     needs: source
-    if: needs.source.outputs.reuse != 'true'
+    if: needs.source.outputs.reuse != 'true' && needs.source.outputs.tested_run == ''
     name: Run tests
     uses: ./.github/workflows/test.yaml
     # test.yaml asks for pull-requests: write (PR coverage comments); a called
@@ -109,11 +144,14 @@ jobs:
       pull-requests: write
 
   coverage-badges:
-    needs: tests
+    needs: [source, tests]
+    # After the tests, or with the coverage of the run that already tested this tree.
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.source.outputs.tested_run != '')) }}
     name: Publish coverage badges
     runs-on: ubuntu-26.04
     permissions:
       contents: write
+      actions: read # artifacts of the run that already tested this tree
     # develop and main both push to the badges branch: never run two at once.
     concurrency:
       group: coverage-badges
@@ -127,8 +165,10 @@ jobs:
       - name: Download coverage summaries
         uses: actions/download-artifact@v8
         with:
-          pattern: coverage-*-${{ github.sha }}
+          pattern: coverage-*-${{ needs.source.outputs.tree }}
           path: coverage
+          run-id: ${{ needs.source.outputs.tested_run || github.run_id }}
+          github-token: ${{ github.token }}
           merge-multiple: true
 
       - name: Build badges
@@ -172,11 +212,13 @@ jobs:
 
   backend:
     needs: [source, tests]
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.source.outputs.tested_run != '')) }}
     name: Backend - Docker Build & Push
     runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: write
+      actions: read # artifacts of the run that already tested this tree
 
     steps:
       - name: Checkout
@@ -185,8 +227,11 @@ jobs:
       - name: Download JAR artifact
         uses: actions/download-artifact@v8
         with:
-          name: backend-jar-${{ github.sha }}
+          name: backend-jar-${{ needs.source.outputs.tree }}
           path: backend/target/
+          # This run's artifact, or the one of the run that already tested this tree.
+          run-id: ${{ needs.source.outputs.tested_run || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -235,11 +280,13 @@ jobs:
 
   frontend:
     needs: [source, tests]
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.source.outputs.tested_run != '')) }}
     name: Frontend - Docker Build & Push
     runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: write
+      actions: read # artifacts of the run that already tested this tree
 
     steps:
       - name: Checkout
@@ -248,8 +295,11 @@ jobs:
       - name: Download dist artifact
         uses: actions/download-artifact@v8
         with:
-          name: frontend-dist-${{ github.sha }}
+          name: frontend-dist-${{ needs.source.outputs.tree }}
           path: frontend/dist/
+          # This run's artifact, or the one of the run that already tested this tree.
+          run-id: ${{ needs.source.outputs.tested_run || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -351,7 +401,8 @@ jobs:
   promote:
     name: Release promotion
     needs: [backend, frontend]
-    if: github.ref == 'refs/heads/develop'
+    # Explicit: the default success() would also look at the skipped tests job when artifacts were reused.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && needs.backend.result == 'success' && needs.frontend.result == 'success' }}
     permissions:
       contents: write
       pull-requests: write
