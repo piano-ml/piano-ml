@@ -201,6 +201,11 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
   hideLyrics = false;
   hideFingeringAndHarmony = false;
   isFullscreen = false;
+  /**
+   * Whether the page may go fullscreen: not in iPhone Safari, nor in the web views of iOS apps (MIDIWeb...) that
+   * do not allow it, nor in an iframe without allowfullscreen. The button is hidden when not.
+   */
+  readonly fullscreenSupported = isPlatformBrowser(this.platformId) && document.fullscreenEnabled === true;
   isMidiSetupOpen = false;
   // Tempo modal state
   isTempoOpen = false;
@@ -1146,24 +1151,27 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
     this.playerService.resetLight(this.playConfiguration);
   }
 
-  toggleFullscreen() {
-    if (!document.fullscreenElement) {
-      // Enter fullscreen
-      document.documentElement.requestFullscreen().then(() => {
-        this.isFullscreen = true;
-        this.changeDetector.markForCheck();
-      }).catch((err) => {
-        console.error('Error attempting to enable fullscreen:', err);
-      });
-    } else {
-      // Exit fullscreen
-      document.exitFullscreen().then(() => {
-        this.isFullscreen = false;
-        this.changeDetector.markForCheck();
-      }).catch((err) => {
-        console.error('Error attempting to exit fullscreen:', err);
-      });
+  /** The fullscreen button; `toggle`, its checkbox, is set back when the change fails (the binding would not). */
+  toggleFullscreen(toggle?: HTMLInputElement) {
+    const settle = () => {
+      this.syncFullscreen();
+      if (toggle) toggle.checked = this.isFullscreen;
+    };
+    try {
+      const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      change.catch((err) => console.error('Error toggling fullscreen:', err)).finally(settle);
+    } catch (err) {
+      // A browser saying it supports fullscreen but missing the call
+      console.error('Error toggling fullscreen:', err);
+      settle();
     }
+  }
+
+  /** Follows the actual state: entered, refused, or left with Esc or the browser's own controls. */
+  @HostListener('document:fullscreenchange')
+  syncFullscreen(): void {
+    this.isFullscreen = !!document.fullscreenElement;
+    this.changeDetector.markForCheck();
   }
 
   /** Playback can only start once the sounds are loaded, by any route (Play, a click on the score). */

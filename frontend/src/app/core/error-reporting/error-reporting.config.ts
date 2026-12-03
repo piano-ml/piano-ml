@@ -30,6 +30,22 @@ export function isCrawler(userAgent: string | null | undefined): boolean {
   return !!userAgent && CRAWLER.test(userAgent);
 }
 
+/** A stack frame: "at fn (url:1:2)" (Chrome) or "fn@url:1:2" (Firefox, Safari). */
+const STACK_FRAME = /^\s*at\s|@/;
+
+/** The schemes of browser extension scripts: Chrome and Edge, Firefox, Safari. */
+const EXTENSION_URL = /\b(?:chrome|moz|safari(?:-web)?)-extension:\/\//;
+
+/**
+ * Whether an error was thrown by a browser extension's script running in the page (it hooks XMLHttpRequest, say,
+ * and fails on our responses): its first stack frame is an extension URL. Nothing the app can fix, so not reported.
+ * An error thrown in the app's code, even when an extension called it, still is.
+ */
+export function isFromExtension(stack: string | null | undefined): boolean {
+  const firstFrame = (stack ?? '').split('\n').find(line => STACK_FRAME.test(line));
+  return !!firstFrame && EXTENSION_URL.test(firstFrame);
+}
+
 /** Set on requests whose failure must not be reported: the reports themselves, the admin error pages. */
 export const SKIP_ERROR_REPORT = new HttpContextToken<boolean>(() => false);
 
