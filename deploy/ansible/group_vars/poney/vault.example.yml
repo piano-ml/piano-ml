@@ -1,0 +1,10 @@
+# Copy to vault.yml, fill in, then encrypt it before committing:
+#   ansible-vault encrypt group_vars/poney/vault.yml
+# Generate the password and the JWT secret with: openssl rand -hex 48
+vault_acme_email: ""
+vault_postgres_password: ""
+vault_jwt_secret: ""
+vault_resend_api_key: ""
+vault_youtube_api_key: ""
+vault_s3_access_key: ""
+vault_s3_secret_key: ""

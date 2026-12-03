@@ -1,34 +1,84 @@
-version: '3.8'
+# PianoML self-hosted deployment: Caddy (HTTPS, Let's Encrypt) -> frontend (Angular SSR) + backend (Spring) -> Postgres.
+#
+#   cp .env.example .env   # then fill it in (pushed by Ansible on the server)
+#   docker compose pull && docker compose up -d
+#
+# Images: the GHCR builds of a branch (IMAGE_TAG: develop or main, see .github/workflows/build.yaml).
+#
+# State lives in ./data (bind mounts, back it up): ./data/postgres, ./data/tls (certificates), ./data/caddy-config.
+# Only Caddy publishes ports; the other services are reachable on the compose network only.
 
 services:
-  backend:
-    build:
-      context: ./backend
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
     environment:
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/pianoml
-      - SPRING_DATASOURCE_USERNAME=web
-      - SPRING_DATASOURCE_PASSWORD=web
-      - JWT_SECRET=your-super-secret-key-that-is-long-enough-for-docker
+      SITE_HOST: ${SITE_HOST:?set SITE_HOST in .env}
+      API_HOST: ${API_HOST:?set API_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/tls:/data
+      - ./data/caddy-config:/config
     depends_on:
-      - db
+      - frontend
+      - backend
+
+  frontend:
+    image: ghcr.io/piano-ml/pianoml-fe:${IMAGE_TAG:-develop}
+    restart: unless-stopped
+    environment:
+      # Read at startup: the API the browser and SSR call, and the hosts SSR accepts.
+      API_URL: https://${API_HOST}
+      NG_ALLOWED_HOSTS: ${SITE_HOST}
+      PORT: "4000"
+
+  backend:
+    image: ghcr.io/piano-ml/pianoml:${IMAGE_TAG:-develop}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: poney
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-pianoml}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-pianoml}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      SITE_URL: https://${SITE_HOST}
+      API_URL: https://${API_HOST}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      SPRING_CLOUD_AWS_CREDENTIALS_ACCESSKEY: ${S3_ACCESS_KEY:-}
+      SPRING_CLOUD_AWS_CREDENTIALS_SECRETKEY: ${S3_SECRET_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
 
   db:
-    image: postgres:13
+    image: postgres:19-alpine
+    restart: unless-stopped
     environment:
-      - POSTGRES_DB=pianoml
-      - POSTGRES_USER=web
-      - POSTGRES_PASSWORD=web
+      POSTGRES_DB: ${POSTGRES_DB:-pianoml}
+      POSTGRES_USER: ${POSTGRES_USER:-pianoml}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
-      - postgres_data:/var/lib/postgresql/data/
-    # Optimizations for low memory footprint
-    command: >
-      postgres
-      -c shared_buffers=128MB
-      -c max_connections=50
-      -c work_mem=1MB
-      -c maintenance_work_mem=32MB
-
-volumes:
-  postgres_data:
+      # Postgres 18+ keeps its data in /var/lib/postgresql/<major>/docker: mount the parent, so a major
+      # upgrade (pg_upgrade --link) finds both versions on the same mount.
+      - ./data/postgres:/var/lib/postgresql
+      # First start only (empty data directory): the schema Liquibase migrates into.
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+      # The whole server configuration, tuned in the repository (deploy/postgres/postgresql.conf).
+      - ./deploy/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
+    # The resources postgresql.conf is sized for: change both together.
+    cpus: 1
+    mem_limit: 2g
+    # Shared memory segments (Docker's default /dev/shm is 64 MB).
+    shm_size: 256m

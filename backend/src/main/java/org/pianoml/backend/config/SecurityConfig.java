@@ -36,7 +36,9 @@ public class SecurityConfig {
   public static final List<String> ALLOWED_ORIGINS = List.of(
     "https://pianoml.org",
     "https://www.pianoml.org",
-    "https://staging.pianoml.org"
+    "https://staging.pianoml.org",
+    // Self-hosted deployment (docker-compose.yaml, `poney` profile).
+    "https://poney.pianoml.org"
   );
 
   @Autowired
