@@ -1,0 +1,85 @@
+#!/bin/bash
+# Deploys new images of each PianoML environment as soon as CI pushes them (role
+# deploy/ansible/roles/autodeploy), from the systemd timer pianoml-autodeploy.timer (every 2 minutes):
+#   staging follows :develop, prod follows :main (image_tag of each environment in group_vars).
+#
+# Per environment: pull the app images (frontend, backend, worker); when a running container is not on the image
+# its tag now points to, recreate the changed services (docker compose up -d), wait for the backend to start, and
+# remove the images no longer used. Only images: Postgres, the edge Caddy and any configuration change (compose file,
+# .env, postgresql.conf, Caddyfile) still go through ansible-playbook deploy.yml.
+#
+#   DRY_RUN=1 pianoml-autodeploy     pulls and says what it would deploy, changes nothing running
+set -Euo pipefail
+
+# shellcheck source=/dev/null
+source /etc/pianoml/autodeploy.env
+SERVICES=(frontend backend worker)
+
+# One run at a time (a slow pull must not overlap the next timer tick).
+exec 9> /run/lock/pianoml-autodeploy.lock
+flock -n 9 || exit 0
+
+log() { echo "[$1] ${*:2}"; }
+
+# Services of the stack in the current directory whose container does not run the image its tag points to.
+stale_services() {
+  local service container ref running wanted
+  for service in "${SERVICES[@]}"; do
+    container=$(docker compose ps -q "$service")
+    if [[ -z "$container" ]]; then
+      echo "$service"
+      continue
+    fi
+    ref=$(docker inspect -f '{{.Config.Image}}' "$container")
+    running=$(docker inspect -f '{{.Image}}' "$container")
+    wanted=$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || true)
+    [[ "$running" == "$wanted" ]] || echo "$service"
+  done
+}
+
+# Waits for the backend started at or after $2 to report it is up (Liquibase migrations run before that).
+wait_for_backend() {
+  local env=$1 since=$2
+  for _ in $(seq 1 60); do
+    if docker compose logs --no-color --since "$since" backend 2>/dev/null | grep -q 'Started PianoMLApplication'; then
+      return 0
+    fi
+    sleep 5
+  done
+  log "$env" "FAILED: the backend did not start within 5 minutes (docker compose logs backend)"
+  return 1
+}
+
+deploy_env() {
+  local env=$1 stale since
+  cd "$PIANOML_ROOT/$env" 2>/dev/null && [[ -f .env ]] || { log "$env" "not deployed yet (deploy.yml): skipped"; return 0; }
+
+  # Silent unless it fails: the timer runs every 2 minutes.
+  local output
+  if ! output=$(docker compose pull --quiet "${SERVICES[@]}" 2>&1); then
+    log "$env" "FAILED: pull"
+    echo "$output"
+    return 1
+  fi
+  mapfile -t stale < <(stale_services)
+  ((${#stale[@]} == 0)) && return 0
+
+  if [[ -n "${DRY_RUN:-}" ]]; then
+    log "$env" "would deploy: ${stale[*]}"
+    return 0
+  fi
+  log "$env" "deploying: ${stale[*]}"
+  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  docker compose up -d --quiet-pull "${SERVICES[@]}" 2>&1 || { log "$env" "FAILED: up"; return 1; }
+  if [[ " ${stale[*]} " == *" backend "* ]]; then
+    wait_for_backend "$env" "$since" || return 1
+  fi
+  docker image prune -f > /dev/null
+  log "$env" "deployed: ${stale[*]}"
+}
+
+status=0
+for env in $ENVS; do
+  deploy_env "$env" < /dev/null || status=1
+done
+exit $status

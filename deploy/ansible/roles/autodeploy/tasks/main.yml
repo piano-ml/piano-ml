@@ -1,0 +1,37 @@
+- name: Create the settings directory
+  ansible.builtin.file:
+    path: /etc/pianoml
+    state: directory
+    mode: "0700"
+
+- name: Write the settings
+  ansible.builtin.template:
+    src: autodeploy.env.j2
+    dest: /etc/pianoml/autodeploy.env
+    mode: "0644"
+
+- name: Install the script
+  ansible.builtin.copy:
+    src: pianoml-autodeploy
+    dest: /usr/local/sbin/pianoml-autodeploy
+    mode: "0755"
+
+- name: Install the systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - pianoml-autodeploy.service
+    - pianoml-autodeploy.timer
+  notify: Reload systemd
+
+- name: Flush handlers (systemd reload)
+  ansible.builtin.meta: flush_handlers
+
+# No environment listed: the timer is stopped, deploys are manual again.
+- name: Enable or disable automatic deploys
+  ansible.builtin.systemd_service:
+    name: pianoml-autodeploy.timer
+    state: "{{ 'started' if autodeploy_envs | length > 0 else 'stopped' }}"
+    enabled: "{{ autodeploy_envs | length > 0 }}"

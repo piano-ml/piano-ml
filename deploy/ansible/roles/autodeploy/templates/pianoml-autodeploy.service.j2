@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[Unit]
+Description=PianoML: deploy new images pushed by CI
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pianoml-autodeploy
