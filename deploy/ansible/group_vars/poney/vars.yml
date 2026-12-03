@@ -16,3 +16,7 @@ pianoml_envs:
     site_host: poney.pianoml.org
     site_aliases: []
     api_host: api.poney.pianoml.org
+
+# Environments whose sitemaps are built every night from their own backend (role sitemap) and served by the edge
+# Caddy at /sitemap*.xml. The URLs inside are https://pianoml.org (frontend/scripts/generate-sitemap.js).
+sitemap_envs: [prod]
