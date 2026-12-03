@@ -1,0 +1,8 @@
+# Equips a fresh Debian 13 host: base packages and security updates, firewall, Docker.
+#   ansible-playbook site.yml
+- name: Equip the host
+  hosts: poney
+  roles:
+    - base
+    - firewall
+    - docker

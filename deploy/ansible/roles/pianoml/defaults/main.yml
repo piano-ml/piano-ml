@@ -1,0 +1,3 @@
+pianoml_dir: /opt/pianoml
+# Repository root, where docker-compose.yaml and deploy/ live.
+pianoml_repo_root: "{{ playbook_dir }}/../.."

@@ -51,3 +51,7 @@ backend/backend.iml
 
 # Local Netlify folder
 .netlify
+
+# Self-hosted deployment (docker-compose.yaml)
+/.env
+/data/

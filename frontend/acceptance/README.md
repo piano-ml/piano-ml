@@ -72,7 +72,7 @@ Verified on 2026-11-10: `library_search`, `score_page` and `workbench` pass agai
 
 ### Local backend
 
-`docker compose up` (repository root) starts the backend on `:8080` and Postgres; Liquibase creates the schema
+`docker compose -f docker-compose.local.yaml up` (repository root) starts the backend on `:8080` and Postgres; Liquibase creates the schema
 (including the `junk` system user) on start. The backend image ships MuseScore 3 and pianoplayer, which imports
 need. Imports also store files in S3-compatible storage: configure a **development** bucket (or a local MinIO)
 through `spring.cloud.aws.endpoint`, `aws.s3.bucket-name` and the AWS credentials. The defaults point at the

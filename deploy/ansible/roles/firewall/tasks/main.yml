@@ -1,0 +1,17 @@
+- name: Install nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: Write the host firewall
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0755"
+    validate: nft -c -f %s
+  notify: Load the firewall
+
+- name: Load the firewall at boot
+  ansible.builtin.service:
+    name: nftables
+    enabled: true
