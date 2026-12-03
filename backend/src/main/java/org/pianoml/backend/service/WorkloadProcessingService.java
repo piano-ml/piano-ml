@@ -20,6 +20,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -56,6 +57,26 @@ public class WorkloadProcessingService {
     processPendingWorkloads();
     log.info("Exiting.");
     System.exit(0);
+  }
+
+  /**
+   * Long-running worker ({@code --watch-workloads}, self-hosted deployments): processes the pending workloads,
+   * then looks again every {@code interval}. Never returns, except when the thread is interrupted.
+   */
+  public void watchWorkloads(Duration interval) {
+    log.info("Watching for pending workloads every {}", interval);
+    while (!Thread.currentThread().isInterrupted()) {
+      try {
+        if (!workloadRepository.findPendingWorkloadsOrderedByCreatedAt().isEmpty()) {
+          processPendingWorkloads();
+        }
+        Thread.sleep(interval);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      } catch (RuntimeException e) {
+        log.error("Workload processing failed, next attempt in {}", interval, e);
+      }
+    }
   }
 
   /**
