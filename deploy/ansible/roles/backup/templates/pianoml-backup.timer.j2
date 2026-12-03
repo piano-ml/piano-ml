@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Nightly PianoML database backups
+
+[Timer]
+OnCalendar={{ backup_schedule }}
+RandomizedDelaySec=15min
+# A night missed while the host was down runs at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

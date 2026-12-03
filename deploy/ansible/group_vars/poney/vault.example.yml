@@ -16,3 +16,7 @@ vault_resend_api_key: ""
 vault_youtube_api_key: ""
 vault_s3_access_key: ""
 vault_s3_secret_key: ""
+# Backups (role backup): Dedibackup FTP password, and the GPG passphrase that encrypts every backup (needed to
+# restore one: keep it in a password manager too). Generate the passphrase with: openssl rand -base64 48
+vault_backup_ftp_password: ""
+vault_backup_passphrase: ""

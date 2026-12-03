@@ -1,0 +1,158 @@
+#!/bin/bash
+# Nightly PostgreSQL backups of PianoML environments (role deploy/ansible/roles/backup), from the systemd
+# timer pianoml-backup.timer. Settings: /etc/pianoml/backup.env.
+#
+# Per environment:
+#   1. pg_dump (custom format) from the environment's db container.
+#   2. Checks, before the dump counts as a backup:
+#      - pg_restore can read it;
+#      - it is at least MIN_SIZE_RATIO of the last good dump;
+#      - it restores into a throwaway Postgres, with scores and users, at least MIN_COUNT_RATIO of the last
+#        good dump's counts.
+#      A dump that fails goes to failed/ with its log and never enters the rotation.
+#   3. A good dump is encrypted (GPG, AES256) into daily/. The first good dump of an ISO week is linked into
+#      weekly/, the first of a month into monthly/.
+#   4. Each tier keeps its newest KEEP_DAILY / KEEP_WEEKLY / KEEP_MONTHLY files. Only good dumps are counted,
+#      so failed nights never push a good backup out.
+# Then daily/, weekly/ and monthly/ are mirrored to the FTP backup space (pruned files deleted there too).
+#
+# Restore a backup:
+#   gpg --batch --pinentry-mode loopback --passphrase-file /etc/pianoml/backup.passphrase -d FILE.dump.gpg > FILE.dump
+#   pg_restore --no-owner --no-privileges -d <database> FILE.dump
+set -Euo pipefail
+
+# shellcheck source=/dev/null
+source "${BACKUP_ENV_FILE:-/etc/pianoml/backup.env}"
+
+GNUPGHOME=$(mktemp -d)
+export GNUPGHOME
+CHECK_CONTAINER=pianoml-backup-check
+cleanup() {
+  rm -rf "$GNUPGHOME"
+  docker rm -f "$CHECK_CONTAINER" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# To the journal, and to the run's log while its work directory exists (kept in failed/ on failure).
+log() {
+  echo "$*"
+  if [[ -n "${RUN_LOG:-}" && -d "$(dirname "$RUN_LOG")" ]]; then echo "$*" >> "$RUN_LOG"; fi
+  return 0
+}
+fail() { log "FAILED: $*"; return 1; }
+
+# Keeps the newest $2 entries of directory $1 (names sort by date).
+prune() {
+  find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -r | tail -n +"$(($2 + 1))" | while read -r old; do
+    log "prune $1/$old"
+    rm -rf "${1:?}/$old"
+  done
+}
+
+# Restores $1 (a dump in the work directory $2) into a throwaway Postgres; prints "<scores> <users>".
+restore_counts() {
+  docker run -d --rm --name "$CHECK_CONTAINER" --memory 1g --tmpfs /var/lib/postgresql:size=2g \
+    -e POSTGRES_HOST_AUTH_METHOD=trust -v "$2:/backup:ro" "$PG_IMAGE" >/dev/null || return 1
+  for _ in $(seq 1 30); do
+    docker exec "$CHECK_CONTAINER" pg_isready -U postgres -q 2>/dev/null && break
+    sleep 2
+  done
+  docker exec "$CHECK_CONTAINER" psql -U postgres -qc 'CREATE DATABASE restore_check' >&2 || return 1
+  docker exec "$CHECK_CONTAINER" pg_restore -U postgres -d restore_check --no-owner --no-privileges \
+    --exit-on-error "/backup/$(basename "$1")" >&2 || return 1
+  docker exec "$CHECK_CONTAINER" psql -U postgres -d restore_check -Atc \
+    "SELECT (SELECT count(*) FROM pianoml.score) || ' ' || (SELECT count(*) FROM pianoml.\"user\")"
+  docker rm -f "$CHECK_CONTAINER" >/dev/null
+}
+
+# Whether $1 >= $2 * $3 (integers, ratio).
+at_least() { awk -v a="$1" -v b="$2" -v r="$3" 'BEGIN { exit !(a >= b * r) }'; }
+
+backup_env() {
+  local env=$1 stamp dir work dump size counts scores users
+  stamp=$(date +%Y%m%d-%H%M%S)
+  dir="$BACKUP_DIR/$env"
+  work="$dir/incoming/$stamp"
+  mkdir -p "$work" "$dir/daily" "$dir/weekly" "$dir/monthly" "$dir/failed"
+  RUN_LOG="$work/backup.log"
+  dump="$work/$env-$stamp.dump"
+  log "== $env $stamp"
+
+  # Last good dump: size and counts, the reference for the checks (none on the first run).
+  local prev_size=0 prev_scores=0 prev_users=0
+  [[ -f "$dir/last-good" ]] && read -r prev_size prev_scores prev_users _ < "$dir/last-good"
+
+  if ! check_dump; then
+    mv "$work" "$dir/failed/$stamp"
+    prune "$dir/failed" "$KEEP_FAILED"
+    return 1
+  fi
+
+  gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASSPHRASE_FILE" \
+    --symmetric --cipher-algo AES256 -o "$dir/daily/$env-$stamp.dump.gpg" "$dump" \
+    || { fail "encryption"; mv "$work" "$dir/failed/$stamp"; return 1; }
+  echo "$size $scores $users $stamp" > "$dir/last-good"
+
+  local week month
+  week="$dir/weekly/$env-$(date +%G-W%V).dump.gpg"
+  month="$dir/monthly/$env-$(date +%Y-%m).dump.gpg"
+  [[ -e "$week" ]] || { ln "$dir/daily/$env-$stamp.dump.gpg" "$week"; log "weekly $week"; }
+  [[ -e "$month" ]] || { ln "$dir/daily/$env-$stamp.dump.gpg" "$month"; log "monthly $month"; }
+
+  prune "$dir/daily" "$KEEP_DAILY"
+  prune "$dir/weekly" "$KEEP_WEEKLY"
+  prune "$dir/monthly" "$KEEP_MONTHLY"
+  rm -rf "$work"
+  RUN_LOG=
+  log "OK $env: $size bytes, $scores scores, $users users"
+}
+
+# Runs in backup_env's scope: sets size, scores, users.
+check_dump() {
+  docker compose --project-directory "/opt/pianoml/$env" exec -T db \
+    pg_dump -U pianoml -d pianoml -Fc > "$dump" 2>>"$RUN_LOG" || { fail "pg_dump"; return 1; }
+
+  docker run --rm -v "$work:/backup:ro" "$PG_IMAGE" pg_restore --list "/backup/$(basename "$dump")" \
+    >/dev/null 2>>"$RUN_LOG" || { fail "pg_restore cannot read the dump"; return 1; }
+
+  size=$(stat -c %s "$dump")
+  at_least "$size" "$prev_size" "$MIN_SIZE_RATIO" \
+    || { fail "$size bytes, last good dump $prev_size"; return 1; }
+
+  counts=$(restore_counts "$dump" "$work" 2>>"$RUN_LOG") || { fail "restore test"; return 1; }
+  read -r scores users <<< "$counts"
+  (( scores > 0 && users > 0 )) || { fail "restored $scores scores, $users users"; return 1; }
+  at_least "$scores" "$prev_scores" "$MIN_COUNT_RATIO" && at_least "$users" "$prev_users" "$MIN_COUNT_RATIO" \
+    || { fail "restored $scores scores / $users users, last good dump $prev_scores / $prev_users"; return 1; }
+}
+
+# Mirrors daily/, weekly/ and monthly/ of every environment to the FTP space (the server offers no TLS: the
+# files are encrypted, and the login only crosses the provider's network).
+upload() {
+  local env commands
+  commands="set ftp:ssl-allow false; set net:timeout 30; set net:max-retries 3
+open -u $FTP_USER,$FTP_PASSWORD $FTP_HOST"
+  for env in $ENVS; do
+    # An empty local tier would empty the remote one too (mirror --delete): never upload in that state.
+    if [[ -z "$(ls -A "$BACKUP_DIR/$env/daily" 2>/dev/null)" ]]; then
+      log "FAILED: upload of $env skipped, no local daily backup"
+      return 1
+    fi
+    for tier in daily weekly monthly; do
+      commands+="
+mkdir -p -f $FTP_DIR/$env/$tier
+mirror -R --delete --no-perms --no-symlinks $BACKUP_DIR/$env/$tier $FTP_DIR/$env/$tier"
+    done
+  done
+  # Commands (with the password) on stdin, never on the command line.
+  lftp <<< "$commands" || { log "FAILED: upload"; return 1; }
+  log "uploaded to $FTP_HOST:$FTP_DIR"
+}
+
+status=0
+for env in $ENVS; do
+  backup_env "$env" || status=1
+done
+RUN_LOG=
+upload || status=1
+exit $status
