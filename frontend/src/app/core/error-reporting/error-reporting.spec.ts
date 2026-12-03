@@ -9,11 +9,12 @@ import { environment } from '../../../environments/environment';
 import { ErrorReportCreate, provideApi } from '../api';
 import { ErrorReporter } from './error-reporter.service';
 import { errorReportInterceptor } from './error-report.interceptor';
-import { ERROR_REPORTING_CONFIG, isCrawler, sanitizeUrl } from './error-reporting.config';
+import { ERROR_REPORTING_CONFIG, isCrawler, isFromExtension, sanitizeUrl } from './error-reporting.config';
 import { provideErrorReporting } from './provide-error-reporting';
 
 const API = environment.api;
 const REPORT_URL = `${API}/error-report`;
+const EXTENSION_SCRIPT = 'chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/executors/200.js';
 
 @Component({ template: '' })
 class ScorePage {}
@@ -95,6 +96,16 @@ describe('error reporting', () => {
     const [req] = await reports(httpMock);
     expect(req.request.body.message).toBe('async boom');
     expect(req.request.body.context.unhandledRejection).toBe(true);
+  });
+
+  it('does not report an error thrown by a browser extension', async () => {
+    const { httpMock } = setup();
+    const error = new TypeError("Cannot read properties of undefined (reading 'M_ID')");
+    error.stack = `TypeError: ${error.message}\n    at h (${EXTENSION_SCRIPT}:1:761)`;
+
+    TestBed.inject(ErrorHandler).handleError(error);
+
+    expect(await reports(httpMock)).toEqual([]);
   });
 
   it('reports a 500 and a network failure of the API, not a 404 nor a 502', async () => {
@@ -237,5 +248,27 @@ describe('isCrawler', () => {
     undefined,
   ])('is not a crawler: %s', (userAgent) => {
     expect(isCrawler(userAgent)).toBe(false);
+  });
+});
+
+describe('isFromExtension', () => {
+  it.each([
+    `TypeError: x is undefined\n    at h (${EXTENSION_SCRIPT}:1:761)\n    at XMLHttpRequest.Xe (https://pianoml.org/polyfills.js:1:12167)`,
+    'h@moz-extension://2c127fa4-62c7-7e4f-90e5-472b45eecfdc/content.js:3:9\nXe@https://pianoml.org/polyfills.js:1:12167',
+    'h@safari-web-extension://A1B2C3/content.js:3:9',
+  ])('is from an extension: %s', (stack) => {
+    expect(isFromExtension(stack)).toBe(true);
+  });
+
+  it.each([
+    `TypeError: x is undefined\n    at ScorePage.load (https://pianoml.org/main.js:4:21)\n    at h (${EXTENSION_SCRIPT}:1:761)`,
+    'TypeError: see chrome-extension://abc/x.js\n    at ScorePage.load (https://pianoml.org/main.js:4:21)',
+    'load@https://pianoml.org/main.js:4:21',
+    'TypeError: no frames',
+    '',
+    null,
+    undefined,
+  ])('is not from an extension: %s', (stack) => {
+    expect(isFromExtension(stack)).toBe(false);
   });
 });

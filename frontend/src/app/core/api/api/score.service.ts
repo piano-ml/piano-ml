@@ -894,6 +894,7 @@ export class ScoreService extends BaseService {
 
     /**
      * Search a score
+     * The scores as lists show them: description and harmony are left out (GET /score/{slug} has them).
      * @param keyword A keyword
      * @param ownerId owner
      * @param genreId genre
