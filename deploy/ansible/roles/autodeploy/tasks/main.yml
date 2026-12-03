@@ -4,6 +4,13 @@
     state: directory
     mode: "0700"
 
+# The digests each environment runs, served by the edge Caddy (/.well-known/pianoml-deployed.json).
+- name: Create the status directory
+  ansible.builtin.file:
+    path: "{{ pianoml_root | default('/opt/pianoml') }}/status"
+    state: directory
+    mode: "0755"
+
 - name: Write the settings
   ansible.builtin.template:
     src: autodeploy.env.j2

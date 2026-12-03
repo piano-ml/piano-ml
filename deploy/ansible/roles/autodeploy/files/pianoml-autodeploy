@@ -8,6 +8,10 @@
 # remove the images no longer used. Only images: Postgres, the edge Caddy and any configuration change (compose file,
 # .env, postgresql.conf, Caddyfile) still go through ansible-playbook deploy.yml.
 #
+# After each check, the image digests running in an environment are written to $STATUS_DIR/<env>.json, served by the
+# edge Caddy at https://<site>/.well-known/pianoml-deployed.json: the acceptance workflow waits on it. They are only
+# written once a new backend has started, so a failed deploy keeps showing the previous images.
+#
 #   DRY_RUN=1 pianoml-autodeploy     pulls and says what it would deploy, changes nothing running
 set -Euo pipefail
 
@@ -37,6 +41,22 @@ stale_services() {
   done
 }
 
+# Manifest digest (sha256:...) of the image a service's container runs, as pulled from the registry.
+running_digest() {
+  local container image
+  container=$(docker compose ps -q "$1")
+  [[ -n "$container" ]] || return 0
+  image=$(docker inspect -f '{{.Image}}' "$container")
+  docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep -m1 -o 'sha256:[0-9a-f]*$' || true
+}
+
+write_status() {
+  local env=$1 file="$STATUS_DIR/$1.json"
+  printf '{"frontend":"%s","backend":"%s","worker":"%s","checked":"%s"}\n' \
+    "$(running_digest frontend)" "$(running_digest backend)" "$(running_digest worker)" "$(date -u +%FT%TZ)" \
+    > "$file.tmp" && mv "$file.tmp" "$file"
+}
+
 # Waits for the backend started at or after $2 to report it is up (Liquibase migrations run before that).
 wait_for_backend() {
   local env=$1 since=$2
@@ -62,7 +82,10 @@ deploy_env() {
     return 1
   fi
   mapfile -t stale < <(stale_services)
-  ((${#stale[@]} == 0)) && return 0
+  if ((${#stale[@]} == 0)); then
+    write_status "$env"
+    return 0
+  fi
 
   if [[ -n "${DRY_RUN:-}" ]]; then
     log "$env" "would deploy: ${stale[*]}"
@@ -75,6 +98,7 @@ deploy_env() {
     wait_for_backend "$env" "$since" || return 1
   fi
   docker image prune -f > /dev/null
+  write_status "$env"
   log "$env" "deployed: ${stale[*]}"
 }
 
