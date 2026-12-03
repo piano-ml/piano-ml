@@ -8,6 +8,9 @@ The host runs two PianoML environments behind one edge Caddy:
 | staging     | `:develop`  | poney.pianoml.org | api.poney.pianoml.org | `/opt/pianoml/staging` |
 
 - Each environment is the root `docker-compose.yaml` with its own `.env` and Postgres (`data/postgres`).
+- PDF and image imports (OMR) run in each environment's `worker` service: the backend image with
+  `--watch-workloads`, polling for PENDING workloads (`workload.launcher=queue` in the `poney` profile). On
+  Google Cloud the backend starts the Cloud Run job instead (`workload.launcher` unset: `cloud-run`).
 - The edge stack (`deploy/edge`, in `/opt/pianoml/edge`) holds ports 80/443 and the Let's Encrypt
   certificates (`data/tls`). It proxies to `pianoml-<env>-frontend` / `pianoml-<env>-backend` on the shared
   `pianoml-edge` network.
@@ -46,3 +49,53 @@ ansible-vault edit group_vars/poney/vault.yml --vault-password-file ~/.ansible/p
 
 The firewall only filters traffic to the host: ports published by containers bypass it (Docker forwards them),
 so only the edge Caddy publishes ports.
+
+## Database backups
+
+`deploy.yml` also installs nightly backups of prod (role `backup`, settings in its `defaults/main.yml`):
+`pianoml-backup.timer` runs `/usr/local/sbin/pianoml-backup` around 03:30.
+
+1. `pg_dump` (custom format) of the environment's database.
+2. Checks, before the dump counts as a backup: `pg_restore` reads it; it is at least half the size of the last
+   good dump; restored into a throwaway Postgres, its scores and users are at least 90% of the last good dump's.
+   A dump that fails goes to `failed/` with its log (last 10 kept) and never enters the rotation.
+3. A good dump is encrypted (GPG, AES256) into `daily/`. The first good dump of an ISO week is linked into
+   `weekly/`, the first of a month into `monthly/`.
+4. Each tier keeps its newest good backups: 7 daily, 4 weekly, 12 monthly. Failed nights are never counted,
+   so a run of bad dumps cannot push a good backup out.
+5. `daily/`, `weekly/` and `monthly/` are mirrored to the Online.net Dedibackup FTP space (`/pianoml`). The
+   server offers no TLS: the files are encrypted, and the upload is skipped if the local `daily/` is empty
+   (the mirror would empty the remote copy).
+
+Local backups: `/var/backups/pianoml/<env>/`. Secrets in the vault: `vault_backup_ftp_password`, and
+`vault_backup_passphrase`, needed to decrypt any backup: keep it in a password manager too.
+
+```sh
+systemctl start pianoml-backup.service           # run now
+journalctl -u pianoml-backup.service              # what happened
+gpg --batch --pinentry-mode loopback --passphrase-file /etc/pianoml/backup.passphrase \
+  -d prod-YYYYMMDD-HHMMSS.dump.gpg > prod.dump      # then pg_restore --no-owner --no-privileges -d <db> prod.dump
+```
+
+No alerting yet: check `systemctl status pianoml-backup.service` (failed after a bad night).
+## Moving pianoml.org to this host
+
+`deploy.yml` checks the public DNS of every listed name (A, and AAAA if any, must point to this host only)
+before writing the Caddyfile: it stops instead of letting Caddy fail Let's Encrypt validations.
+
+1. A few hours before: lower the TTL of `pianoml.org`, `www.pianoml.org` and `api.pianoml.org` to 300 s
+   (they are 10800 s: wait that long for the old TTL to expire).
+2. Copy the data, just before the DNS change (writes on Cloud Run after this point are lost):
+   `ansible-playbook restore-db.yml $VAULT -e env=prod`
+3. DNS at Gandi: `pianoml.org` A `51.159.71.181` and AAAA `2001:bc8:610:0:224:ecff:fef2:2aea` (replacing
+   Google's records); `www.pianoml.org` and `api.pianoml.org` CNAME `pianoml.org` (replacing
+   `ghs.googlehosted.com`).
+4. Once the names resolve to this host on public DNS, in `group_vars/poney/vars.yml`, prod:
+   ```yaml
+   site_host: pianoml.org
+   site_aliases: [www.pianoml.org]        # the frontend redirects www to pianoml.org
+   site_redirects: [prod.pianoml.org]     # Caddy redirects permanently to site_host
+   api_host: api.pianoml.org
+   ```
+   then `ansible-playbook deploy.yml $VAULT -e only=prod` (Caddy reloads and gets the certificates).
+5. Rollback: point the DNS back to Google (Cloud Run is untouched); writes made here in between are lost.

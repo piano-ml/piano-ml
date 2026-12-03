@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=PianoML database backups (checked, rotated, copied off-host)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pianoml-backup
+Nice=10
+IOSchedulingClass=idle
