@@ -1,0 +1,19 @@
+# Environments backed up (keys of pianoml_envs).
+backup_envs: [prod]
+backup_dir: /var/backups/pianoml
+# Same major version as the environments' Postgres (pg_restore and the restore test).
+backup_pg_image: postgres:19-alpine
+backup_schedule: "*-*-* 03:30:00"
+# Good backups kept per tier (failed dumps are never counted).
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 12
+backup_keep_failed: 10
+# A dump is refused below these fractions of the last good one (size; scores and users restored).
+backup_min_size_ratio: 0.5
+backup_min_count_ratio: 0.9
+# Off-host copy (Online.net Dedibackup: FTP, reachable from this server only). Password and GPG passphrase:
+# vault_backup_ftp_password, vault_backup_passphrase.
+backup_ftp_host: dedibackup-dc3.online.net
+backup_ftp_user: sd-165533
+backup_ftp_dir: /pianoml

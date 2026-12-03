@@ -46,3 +46,32 @@ ansible-vault edit group_vars/poney/vault.yml --vault-password-file ~/.ansible/p
 
 The firewall only filters traffic to the host: ports published by containers bypass it (Docker forwards them),
 so only the edge Caddy publishes ports.
+
+## Database backups
+
+`deploy.yml` also installs nightly backups of prod (role `backup`, settings in its `defaults/main.yml`):
+`pianoml-backup.timer` runs `/usr/local/sbin/pianoml-backup` around 03:30.
+
+1. `pg_dump` (custom format) of the environment's database.
+2. Checks, before the dump counts as a backup: `pg_restore` reads it; it is at least half the size of the last
+   good dump; restored into a throwaway Postgres, its scores and users are at least 90% of the last good dump's.
+   A dump that fails goes to `failed/` with its log (last 10 kept) and never enters the rotation.
+3. A good dump is encrypted (GPG, AES256) into `daily/`. The first good dump of an ISO week is linked into
+   `weekly/`, the first of a month into `monthly/`.
+4. Each tier keeps its newest good backups: 7 daily, 4 weekly, 12 monthly. Failed nights are never counted,
+   so a run of bad dumps cannot push a good backup out.
+5. `daily/`, `weekly/` and `monthly/` are mirrored to the Online.net Dedibackup FTP space (`/pianoml`). The
+   server offers no TLS: the files are encrypted, and the upload is skipped if the local `daily/` is empty
+   (the mirror would empty the remote copy).
+
+Local backups: `/var/backups/pianoml/<env>/`. Secrets in the vault: `vault_backup_ftp_password`, and
+`vault_backup_passphrase`, needed to decrypt any backup: keep it in a password manager too.
+
+```sh
+systemctl start pianoml-backup.service           # run now
+journalctl -u pianoml-backup.service              # what happened
+gpg --batch --pinentry-mode loopback --passphrase-file /etc/pianoml/backup.passphrase \
+  -d prod-YYYYMMDD-HHMMSS.dump.gpg > prod.dump      # then pg_restore --no-owner --no-privileges -d <db> prod.dump
+```
+
+No alerting yet: check `systemctl status pianoml-backup.service` (failed after a bad night).

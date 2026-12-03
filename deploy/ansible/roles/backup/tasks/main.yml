@@ -1,0 +1,59 @@
+- name: Check the backup secrets are set
+  ansible.builtin.assert:
+    that:
+      - vault_backup_ftp_password | default('') | length > 0
+      - vault_backup_passphrase | default('') | length >= 32
+    fail_msg: Set vault_backup_ftp_password and vault_backup_passphrase in group_vars/poney/vault.yml.
+    quiet: true
+
+- name: Install the backup tools
+  ansible.builtin.apt:
+    name: [lftp, gnupg]
+    state: present
+
+- name: Create the backup directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - /etc/pianoml
+    - "{{ backup_dir }}"
+
+- name: Write the backup settings
+  ansible.builtin.template:
+    src: backup.env.j2
+    dest: /etc/pianoml/backup.env
+    mode: "0600"
+
+# Needed to decrypt any backup: also keep it outside this host (password manager).
+- name: Write the encryption passphrase
+  ansible.builtin.copy:
+    content: "{{ vault_backup_passphrase }}"
+    dest: /etc/pianoml/backup.passphrase
+    mode: "0600"
+
+- name: Install the backup script
+  ansible.builtin.copy:
+    src: pianoml-backup
+    dest: /usr/local/sbin/pianoml-backup
+    mode: "0755"
+
+- name: Install the systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - pianoml-backup.service
+    - pianoml-backup.timer
+  notify: Reload systemd
+
+- name: Flush handlers (systemd reload)
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the nightly backup
+  ansible.builtin.systemd_service:
+    name: pianoml-backup.timer
+    state: started
+    enabled: true
