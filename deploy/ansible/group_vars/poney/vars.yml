@@ -1,6 +1,18 @@
-# GHCR image tag (branch build): develop or main.
-pianoml_image_tag: develop
-pianoml_site_host: poney.pianoml.org
-pianoml_api_host: api.poney.pianoml.org
-# Let's Encrypt account email (expiry notices), kept in the vault.
-pianoml_acme_email: "{{ vault_acme_email }}"
+# Environments on this host, each a compose stack in /opt/pianoml/<name> (docker-compose.yaml at the
+# repository root) behind the shared edge Caddy (/opt/pianoml/edge). Secrets: vault_envs in vault.yml.
+#
+# Every host name needs a DNS record pointing to this host before it is listed: Caddy asks Let's Encrypt for
+# its certificate at once.
+pianoml_envs:
+  prod:
+    image_tag: main
+    site_host: prod.pianoml.org
+    # Served by the same frontend. Once pianoml.org and www.pianoml.org point here: site_host pianoml.org,
+    # site_aliases [www.pianoml.org, prod.pianoml.org] (the frontend redirects www to pianoml.org).
+    site_aliases: []
+    api_host: api.prod.pianoml.org
+  staging:
+    image_tag: develop
+    site_host: poney.pianoml.org
+    site_aliases: []
+    api_host: api.poney.pianoml.org

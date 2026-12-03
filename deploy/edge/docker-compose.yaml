@@ -1,0 +1,29 @@
+# Edge of the host: one Caddy for every PianoML environment (prod, staging). It holds ports 80/443, gets and
+# renews the Let's Encrypt certificates over ACME (stored in ./data/tls), and proxies each site to its
+# environment's frontend and backend on the shared pianoml-edge network.
+#
+# Ansible (deploy/ansible, role edge) puts this file in /opt/pianoml/edge/ and writes caddy/Caddyfile from the
+# environments in group_vars. After a Caddyfile change: docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+
+name: pianoml-edge
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # The directory, not the file: a replaced Caddyfile is then seen by the container (reload).
+      - ./caddy:/etc/caddy:ro
+      - ./data/tls:/data
+      - ./data/caddy-config:/config
+    networks:
+      - edge
+
+networks:
+  edge:
+    external: true
+    name: pianoml-edge
