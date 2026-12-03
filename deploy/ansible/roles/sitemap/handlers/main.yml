@@ -1,0 +1,8 @@
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Build the sitemaps
+  ansible.builtin.systemd_service:
+    name: pianoml-sitemap.service
+    state: started

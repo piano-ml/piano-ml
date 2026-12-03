@@ -80,10 +80,8 @@ jobs:
     - name: Generate shader manifest
       working-directory: ./frontend
       run: npm run shaders:manifest
-    - name: Generate sitemap (main branch only)
-      if: github.ref == 'refs/heads/main'
-      working-directory: ./frontend
-      run: npm run generate:sitemap
+    # Sitemaps are not generated here: a nightly job on the server builds them from the database (deploy/ansible,
+    # role sitemap) and the edge Caddy serves them; src/sitemap.xml is only the fallback copied into the build.
     - name: Build frontend
       working-directory: ./frontend
       run: npm run build:prod

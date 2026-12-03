@@ -6,13 +6,18 @@
 pianoml_envs:
   prod:
     image_tag: main
-    site_host: prod.pianoml.org
-    # Served by the same frontend. Once pianoml.org and www.pianoml.org point here: site_host pianoml.org,
-    # site_aliases [www.pianoml.org, prod.pianoml.org] (the frontend redirects www to pianoml.org).
-    site_aliases: []
-    api_host: api.prod.pianoml.org
+    site_host: pianoml.org
+    # Served by the same frontend, which redirects www to pianoml.org.
+    site_aliases: [www.pianoml.org]
+    # Caddy redirects them permanently to site_host (the validation name used before the move).
+    site_redirects: [prod.pianoml.org]
+    api_host: api.pianoml.org
   staging:
     image_tag: develop
     site_host: poney.pianoml.org
     site_aliases: []
     api_host: api.poney.pianoml.org
+
+# Environments whose sitemaps are built every night from their own backend (role sitemap) and served by the edge
+# Caddy at /sitemap*.xml. The URLs inside are https://pianoml.org (frontend/scripts/generate-sitemap.js).
+sitemap_envs: [prod]
