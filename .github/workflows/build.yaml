@@ -19,7 +19,87 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Images are also tagged tree-<git tree hash>: the exact source they were built and tested from. A push to main
+  # whose tree already has both images (the usual release: main gets develop's tree through the promotion PR)
+  # reuses them instead of testing and building the same source again (job retag). Anything else on main (a hotfix
+  # merged into main, a tree develop never built) goes through the full pipeline as before.
+  source:
+    name: Source tree
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
+      reuse: ${{ steps.reuse.outputs.reuse }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Tree hash
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - name: Login to GHCR
+        if: github.ref_name == 'main'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Images already built from this tree?
+        id: reuse
+        env:
+          TREE: ${{ steps.tree.outputs.tree }}
+        run: |
+          reuse=false
+          if [ "$BRANCH_NAME" = main ] \
+            && docker manifest inspect "${IMAGE_BACKEND}:tree-${TREE}" > /dev/null 2>&1 \
+            && docker manifest inspect "${IMAGE_FRONTEND}:tree-${TREE}" > /dev/null 2>&1; then
+            reuse=true
+          fi
+          echo "reuse=${reuse}" >> "$GITHUB_OUTPUT"
+          echo "### Source tree \`${TREE}\`: $([ "$reuse" = true ] && echo 'images reused (retag)' || echo 'full build')" >> "$GITHUB_STEP_SUMMARY"
+
+  # The release path: copies the tree-tagged images (built, smoke tested and deployed to staging from develop) to
+  # :main in the registry. Nothing is pulled or rebuilt, so :main is exactly the image staging ran.
+  retag:
+    needs: source
+    if: needs.source.outputs.reuse == 'true'
+    name: Retag the tested images as :main
+    runs-on: ubuntu-26.04
+    permissions:
+      packages: write
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # --prefer-index=false: a carbon copy of the single manifest (same digest). Without it, buildx wraps it in a new
+      # index whose child is the tree-tagged version, which cleanup-ghcr.yaml deletes once that tag is old.
+      - name: Tag :main
+        env:
+          TREE: ${{ needs.source.outputs.tree }}
+        run: |
+          set -euo pipefail
+          digest() { docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$1"; }
+          for image in "$IMAGE_BACKEND" "$IMAGE_FRONTEND"; do
+            docker buildx imagetools create --prefer-index=false --tag "${image}:main" "${image}:tree-${TREE}"
+            [ "$(digest "${image}:main")" = "$(digest "${image}:tree-${TREE}")" ] \
+              || { echo "::error::${image}:main is not a copy of ${image}:tree-${TREE}"; exit 1; }
+            echo "${image}:main <- ${image}:tree-${TREE} $(digest "${image}:main")" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
   tests:
+    needs: source
+    if: needs.source.outputs.reuse != 'true'
     name: Run tests
     uses: ./.github/workflows/test.yaml
     # test.yaml asks for pull-requests: write (PR coverage comments); a called
@@ -91,7 +171,7 @@ jobs:
           git push -q origin badges
 
   backend:
-    needs: tests
+    needs: [source, tests]
     name: Backend - Docker Build & Push
     runs-on: ubuntu-26.04
     permissions:
@@ -128,7 +208,9 @@ jobs:
           # Single manifest, no attestation index: cleanup-ghcr.yaml deletes
           # untagged versions, which would include an index's children.
           provenance: false
-          tags: ${{ env.IMAGE_BACKEND }}:${{ env.BRANCH_NAME }}
+          tags: |
+            ${{ env.IMAGE_BACKEND }}:${{ env.BRANCH_NAME }}
+            ${{ env.IMAGE_BACKEND }}:tree-${{ needs.source.outputs.tree }}
           cache-from: type=registry,ref=${{ env.IMAGE_BACKEND }}:cache
           cache-to: type=registry,ref=${{ env.IMAGE_BACKEND }}:cache,mode=max
 
@@ -146,11 +228,13 @@ jobs:
           context: ./backend
           push: true
           provenance: false
-          tags: ${{ env.IMAGE_BACKEND }}:${{ env.BRANCH_NAME }}
+          tags: |
+            ${{ env.IMAGE_BACKEND }}:${{ env.BRANCH_NAME }}
+            ${{ env.IMAGE_BACKEND }}:tree-${{ needs.source.outputs.tree }}
           cache-from: type=registry,ref=${{ env.IMAGE_BACKEND }}:cache
 
   frontend:
-    needs: tests
+    needs: [source, tests]
     name: Frontend - Docker Build & Push
     runs-on: ubuntu-26.04
     permissions:
@@ -256,7 +340,9 @@ jobs:
           context: ./frontend
           push: true
           provenance: false
-          tags: ${{ env.IMAGE_FRONTEND }}:${{ env.BRANCH_NAME }}
+          tags: |
+            ${{ env.IMAGE_FRONTEND }}:${{ env.BRANCH_NAME }}
+            ${{ env.IMAGE_FRONTEND }}:tree-${{ needs.source.outputs.tree }}
           cache-from: type=registry,ref=${{ env.IMAGE_FRONTEND }}:cache
           cache-to: type=registry,ref=${{ env.IMAGE_FRONTEND }}:cache,mode=max
 
