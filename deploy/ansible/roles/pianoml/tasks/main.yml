@@ -9,18 +9,27 @@
 
 - name: Create the deployment directories
   ansible.builtin.file:
-    path: "{{ pianoml_dir }}/{{ item }}"
+    path: "{{ pianoml_dir }}/{{ item.path }}"
     state: directory
-    mode: "0750"
+    mode: "{{ item.mode | default('0750') }}"
   loop:
-    - ""
-    - deploy
-    - deploy/postgres-init
+    - path: ""
+    - path: deploy
+    # Read by the postgres user of the db container (first start).
+    - { path: deploy/postgres-init, mode: "0755" }
     # State (bind mounts), created here so Docker does not create them on its own.
-    - data
-    - data/postgres
-    - data/tls
-    - data/caddy-config
+    - path: data
+    - path: data/tls
+    - path: data/caddy-config
+
+# The postgres image drops to its postgres user (uid 70 in the alpine image), which must own its data directory.
+- name: Create the database directory
+  ansible.builtin.file:
+    path: "{{ pianoml_dir }}/data/postgres"
+    state: directory
+    owner: "70"
+    group: "70"
+    mode: "0700"
 
 - name: Copy the compose file and its configuration
   ansible.builtin.copy:
