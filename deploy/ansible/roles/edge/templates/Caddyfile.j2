@@ -9,7 +9,22 @@
 # {{ name }} ({{ env.image_tag }} images)
 {{ ([env.site_host] + env.site_aliases) | join(', ') }} {
 	encode zstd gzip
-	reverse_proxy pianoml-{{ name }}-frontend:4000
+{% if name in sitemap_envs | default([]) %}
+	# Sitemaps of the nightly job (role sitemap) when they exist, else the frontend's built-in copy.
+	@sitemap {
+		path /sitemap.xml /sitemap-*.xml /sitemap-*.xml.gz
+		file {
+			root /srv/sitemaps/{{ name }}
+		}
+	}
+	handle @sitemap {
+		root * /srv/sitemaps/{{ name }}
+		file_server
+	}
+{% endif %}
+	handle {
+		reverse_proxy pianoml-{{ name }}-frontend:4000
+	}
 }
 
 {% if env.site_redirects | default([]) %}

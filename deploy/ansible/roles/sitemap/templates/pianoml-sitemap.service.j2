@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=PianoML sitemaps (built from each environment's backend)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pianoml-sitemap
+Nice=10

@@ -1,0 +1,87 @@
+# The generator is frontend/scripts/generate-sitemap.js with what it reads: its i18n helper, angular.json (the
+# languages) and the blog posts. Node built-ins only: no npm install.
+- name: Create the sitemap directories
+  ansible.builtin.file:
+    path: "{{ sitemap_root }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - sitemaps
+    - sitemap-generator
+    - sitemap-generator/scripts/lib
+    - sitemap-generator/src/assets/blog
+
+- name: Copy the generator
+  ansible.builtin.copy:
+    src: "{{ sitemap_repo_root }}/frontend/{{ item }}"
+    dest: "{{ sitemap_root }}/sitemap-generator/{{ item }}"
+    mode: "0644"
+  loop:
+    - scripts/generate-sitemap.js
+    - scripts/lib/i18n-config.js
+    - angular.json
+  notify: Build the sitemaps
+
+# The trailing slash copies the directory's content; deleted posts are removed by the next task.
+- name: Copy the blog posts
+  ansible.builtin.copy:
+    src: "{{ sitemap_repo_root }}/frontend/src/assets/blog/"
+    dest: "{{ sitemap_root }}/sitemap-generator/src/assets/blog/"
+    mode: "0644"
+  notify: Build the sitemaps
+
+- name: List the posts on the host
+  ansible.builtin.find:
+    paths: "{{ sitemap_root }}/sitemap-generator/src/assets/blog"
+  register: sitemap_remote_posts
+
+- name: Remove deleted posts
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ sitemap_remote_posts.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (item.path | basename) not in (lookup('fileglob', sitemap_repo_root ~ '/frontend/src/assets/blog/*', wantlist=True) | map('basename') | list)
+  notify: Build the sitemaps
+
+- name: Write the settings
+  ansible.builtin.template:
+    src: sitemap.env.j2
+    dest: /etc/pianoml/sitemap.env
+    mode: "0644"
+  notify: Build the sitemaps
+
+- name: Install the script
+  ansible.builtin.copy:
+    src: pianoml-sitemap
+    dest: /usr/local/sbin/pianoml-sitemap
+    mode: "0755"
+
+- name: Install the systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - pianoml-sitemap.service
+    - pianoml-sitemap.timer
+  notify: Reload systemd
+
+- name: Flush handlers (systemd reload)
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the nightly sitemaps
+  ansible.builtin.systemd_service:
+    name: pianoml-sitemap.timer
+    state: started
+    enabled: true
+
+# A first set right away, so the edge Caddy serves fresh sitemaps without waiting for the night.
+- name: Check for built sitemaps
+  ansible.builtin.stat:
+    path: "{{ sitemap_root }}/sitemaps/{{ item }}/sitemap.xml"
+  loop: "{{ sitemap_envs }}"
+  register: sitemap_built
+  changed_when: not sitemap_built.stat.exists | default(false)
+  notify: Build the sitemaps

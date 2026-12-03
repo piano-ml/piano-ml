@@ -20,6 +20,8 @@ services:
       - ./caddy:/etc/caddy:ro
       - ./data/tls:/data
       - ./data/caddy-config:/config
+      # Sitemaps built every night by the sitemap role (/opt/pianoml/sitemaps/<env>), served when present.
+      - ../sitemaps:/srv/sitemaps:ro
     networks:
       - edge
 
