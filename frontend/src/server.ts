@@ -12,6 +12,19 @@ import { fileURLToPath } from 'node:url';
 import { HOME_VARY, homeRedirect } from './app/shared/i18n/locale-negotiation';
 import { NO_FRAME_HEADERS, isNoFramePath } from './app/coach/authorize/no-frame';
 import { canonicalRedirect } from './app/shared/canonical-host';
+import { apiUrlMetaTag } from './environments/runtime-api';
+
+/**
+ * The browser reads the API URL from a <meta> tag (environments/runtime-api.ts): added to every HTML page
+ * when API_URL is set. Without it, pages are sent as rendered and the build-time default applies.
+ */
+async function withApiUrl(response: Response, apiUrl: string | undefined): Promise<Response> {
+  if (!apiUrl || !response.headers.get('content-type')?.includes('text/html')) return response;
+  const html = (await response.text()).replace('</head>', `${apiUrlMetaTag(apiUrl)}</head>`);
+  const headers = new Headers(response.headers);
+  headers.delete('content-length');
+  return new Response(html, { status: response.status, statusText: response.statusText, headers });
+}
 
 export function app(): express.Express {
   const server = express();
@@ -85,8 +98,8 @@ export function app(): express.Express {
 
     angularNodeAppEngine
       .handle(req, { server: 'express' })
-      .then((response) =>
-        response ? writeResponseToNodeResponse(response, res) : next()
+      .then(async (response) =>
+        response ? writeResponseToNodeResponse(await withApiUrl(response, process.env['API_URL']), res) : next()
       )
       .catch(next);
   });
