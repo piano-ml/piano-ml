@@ -3,8 +3,8 @@
     that:
       - vault_postgres_password | default('') | length >= 16
       - vault_jwt_secret | default('') | length >= 32
-      - pianoml_acme_email | length > 0
-    fail_msg: Set pianoml_acme_email (group_vars/poney/vars.yml), vault_postgres_password and vault_jwt_secret (group_vars/poney/vault.yml, see vault.example.yml).
+      - vault_acme_email | default('') | length > 0
+    fail_msg: Set vault_acme_email, vault_postgres_password and vault_jwt_secret in group_vars/poney/vault.yml (see vault.example.yml).
     quiet: true
 
 - name: Create the deployment directories

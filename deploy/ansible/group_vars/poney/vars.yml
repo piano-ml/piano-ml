@@ -1,4 +1,4 @@
-pianoml_site_host: pianoml.org
-pianoml_api_host: api.pianoml.org
-# Let's Encrypt account email (expiry notices). Required by deploy.yml.
-pianoml_acme_email: ""
+pianoml_site_host: poney.pianoml.org
+pianoml_api_host: api.poney.pianoml.org
+# Let's Encrypt account email (expiry notices), kept in the vault.
+pianoml_acme_email: "{{ vault_acme_email }}"

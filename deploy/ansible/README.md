@@ -12,15 +12,20 @@ ansible-playbook site.yml
 
 # Deploy PianoML: docker-compose.yaml, deploy/Caddyfile and deploy/postgres-init to /opt/pianoml, .env from
 # group_vars/poney, ./data directories, then pull the :main images and start the stack.
-ansible-playbook deploy.yml --ask-vault-pass
+ansible-playbook deploy.yml --vault-password-file ~/.ansible/pianoml-vault-pass
 ```
 
-Before the first deploy:
+Secrets (ACME email, database password, JWT secret, Resend, YouTube and R2 keys) are in
+`group_vars/poney/vault.yml`, encrypted with Ansible Vault (the variables are listed in `vault.example.yml`).
+The vault password is kept out of the repository, in `~/.ansible/pianoml-vault-pass` (mode 600); share it
+through a password manager.
 
-- set `pianoml_acme_email` in `group_vars/poney/vars.yml`;
-- copy `group_vars/poney/vault.example.yml` to `vault.yml`, fill it in and `ansible-vault encrypt` it (never
-  commit it unencrypted);
-- point the DNS of `pianoml_site_host` and `pianoml_api_host` to the host, or Caddy cannot get certificates.
+```sh
+ansible-vault edit group_vars/poney/vault.yml --vault-password-file ~/.ansible/pianoml-vault-pass
+```
+
+The DNS of `pianoml_site_host` and `pianoml_api_host` (`group_vars/poney/vars.yml`) must point to the host,
+or Caddy cannot get certificates.
 
 The firewall only filters traffic to the host: ports published by containers bypass it (Docker forwards them),
 so only Caddy publishes ports in `docker-compose.yaml`.

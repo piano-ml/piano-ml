@@ -1,5 +1,5 @@
 # Deploys PianoML (docker-compose.yaml at the repository root) on an equipped host (site.yml).
-#   ansible-playbook deploy.yml --ask-vault-pass
+#   ansible-playbook deploy.yml --vault-password-file ~/.ansible/pianoml-vault-pass
 - name: Deploy PianoML
   hosts: poney
   roles:
