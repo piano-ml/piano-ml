@@ -1,0 +1,46 @@
+- name: Check the ACME email is set
+  ansible.builtin.assert:
+    that: vault_acme_email | default('') | length > 0
+    fail_msg: Set vault_acme_email in group_vars/poney/vault.yml (see vault.example.yml).
+    quiet: true
+
+# Shared by the edge Caddy and the frontend and backend of every environment.
+- name: Create the edge network
+  community.docker.docker_network:
+    name: pianoml-edge
+
+- name: Create the edge directories
+  ansible.builtin.file:
+    path: "{{ pianoml_root }}/edge/{{ item }}"
+    state: directory
+    mode: "0750"
+  loop: ["", caddy, data, data/tls, data/caddy-config]
+
+- name: Copy the edge compose file
+  ansible.builtin.copy:
+    src: "{{ pianoml_repo_root }}/deploy/edge/docker-compose.yaml"
+    dest: "{{ pianoml_root }}/edge/docker-compose.yaml"
+    mode: "0644"
+
+- name: Write the Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ pianoml_root }}/edge/caddy/Caddyfile"
+    mode: "0644"
+  register: edge_caddyfile
+
+- name: Start the edge Caddy
+  community.docker.docker_compose_v2:
+    project_src: "{{ pianoml_root }}/edge"
+    pull: always
+    state: present
+    remove_orphans: true
+  register: edge_stack
+
+# A new site or host name: no restart, Caddy reloads its configuration and gets the new certificates.
+- name: Reload Caddy
+  ansible.builtin.command:
+    cmd: docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+    chdir: "{{ pianoml_root }}/edge"
+  when: edge_caddyfile is changed and edge_stack is not changed
+  changed_when: true

@@ -1,32 +1,48 @@
 # Ansible: poney.pianoml.org
 
+The host runs two PianoML environments behind one edge Caddy:
+
+| Environment | Images      | Site              | API                   | Directory              |
+|-------------|-------------|-------------------|-----------------------|------------------------|
+| prod        | `:main`     | prod.pianoml.org  | api.prod.pianoml.org  | `/opt/pianoml/prod`    |
+| staging     | `:develop`  | poney.pianoml.org | api.poney.pianoml.org | `/opt/pianoml/staging` |
+
+- Each environment is the root `docker-compose.yaml` with its own `.env` and Postgres (`data/postgres`).
+- The edge stack (`deploy/edge`, in `/opt/pianoml/edge`) holds ports 80/443 and the Let's Encrypt
+  certificates (`data/tls`). It proxies to `pianoml-<env>-frontend` / `pianoml-<env>-backend` on the shared
+  `pianoml-edge` network.
+- Environments, host names and image tags are in `group_vars/poney/vars.yml`. Every host name needs its DNS
+  record first: Caddy asks for its certificate as soon as the name is listed.
+
 The host has no sudo: Ansible connects as `root` with an SSH key (`inventory.yml`).
 
 ```sh
 cd deploy/ansible
 ansible-galaxy collection install -r requirements.yml
+VAULT="--vault-password-file ~/.ansible/pianoml-vault-pass"
 
 # Equip a fresh Debian 13 host: upgrades, unattended security updates, key-only SSH, nftables firewall
 # (22, 80, 443 in), Docker + compose plugin from download.docker.com, log rotation, weekly image prune.
 ansible-playbook site.yml
 
-# Deploy PianoML: docker-compose.yaml, deploy/Caddyfile and deploy/postgres-init to /opt/pianoml, .env from
-# group_vars/poney, ./data directories, then pull the images
-# (pianoml_image_tag: develop or main) and start the stack.
-ansible-playbook deploy.yml --vault-password-file ~/.ansible/pianoml-vault-pass
+# Deploy the edge and every environment (pulls the images; a changed stack is recreated).
+ansible-playbook deploy.yml $VAULT
+# Only one environment (the other is not touched).
+ansible-playbook deploy.yml $VAULT -e only=staging
+
+# Replace an environment's database with a copy of the production Cloud SQL database (gcloud logged in on
+# this machine: export to a temporary bucket, deleted afterwards). Everything in that database is lost.
+ansible-playbook restore-db.yml $VAULT -e env=prod
 ```
 
-Secrets (ACME email, database password, JWT secret, Resend, YouTube and R2 keys) are in
-`group_vars/poney/vault.yml`, encrypted with Ansible Vault (the variables are listed in `vault.example.yml`).
-The vault password is kept out of the repository, in `~/.ansible/pianoml-vault-pass` (mode 600); share it
-through a password manager.
+Secrets (ACME email; per environment: database password, JWT secret; shared: Resend, YouTube, R2 keys) are
+in `group_vars/poney/vault.yml`, encrypted with Ansible Vault (the variables are listed in
+`vault.example.yml`). The vault password is kept out of the repository, in `~/.ansible/pianoml-vault-pass`
+(mode 600); share it through a password manager.
 
 ```sh
 ansible-vault edit group_vars/poney/vault.yml --vault-password-file ~/.ansible/pianoml-vault-pass
 ```
 
-The DNS of `pianoml_site_host` and `pianoml_api_host` (`group_vars/poney/vars.yml`) must point to the host,
-or Caddy cannot get certificates.
-
 The firewall only filters traffic to the host: ports published by containers bypass it (Docker forwards them),
-so only Caddy publishes ports in `docker-compose.yaml`.
+so only the edge Caddy publishes ports.
