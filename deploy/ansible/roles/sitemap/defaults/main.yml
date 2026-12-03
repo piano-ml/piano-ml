@@ -1,0 +1,4 @@
+sitemap_root: /opt/pianoml
+sitemap_repo_root: "{{ playbook_dir }}/../.."
+sitemap_node_image: node:22-alpine
+sitemap_schedule: "*-*-* 04:15:00"

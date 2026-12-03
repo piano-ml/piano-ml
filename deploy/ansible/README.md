@@ -99,3 +99,21 @@ before writing the Caddyfile: it stops instead of letting Caddy fail Let's Encry
    ```
    then `ansible-playbook deploy.yml $VAULT -e only=prod` (Caddy reloads and gets the certificates).
 5. Rollback: point the DNS back to Google (Cloud Run is untouched); writes made here in between are lost.
+
+## Sitemaps
+
+`deploy.yml` also installs the nightly sitemaps (role `sitemap`, environments in `sitemap_envs`):
+`pianoml-sitemap.timer` runs `/usr/local/sbin/pianoml-sitemap` around 04:15, and once at deploy when none exist yet.
+
+- `frontend/scripts/generate-sitemap.js` (copied to `/opt/pianoml/sitemap-generator` with `angular.json` and the
+  blog posts) runs in a throwaway `node` container on the `pianoml-edge` network, reading the environment's
+  backend directly (`http://pianoml-<env>-backend:8080`).
+- It writes to `/opt/pianoml/sitemaps/<env>.new`, swapped in whole on success; a failed run (API error, no
+  scores) keeps the previous sitemaps.
+- The edge Caddy serves `/sitemap.xml` and `/sitemap-*.xml(.gz)` from there when present, else the frontend's
+  built-in copy (`frontend/src/sitemap.xml`). CI no longer generates sitemaps.
+
+```sh
+systemctl start pianoml-sitemap.service    # rebuild now
+journalctl -u pianoml-sitemap.service       # what happened
+```

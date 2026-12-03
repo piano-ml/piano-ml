@@ -1,0 +1,33 @@
+#!/bin/bash
+# Builds the sitemaps of each environment (role deploy/ansible/roles/sitemap), from the systemd timer
+# pianoml-sitemap.timer: frontend/scripts/generate-sitemap.js in a throwaway node container on the edge network,
+# reading the environment's backend directly. Written to <env>.new, then swapped in whole: the edge Caddy never
+# serves a half-written set, and a failed run keeps the previous sitemaps.
+set -Euo pipefail
+# shellcheck source=/dev/null
+source /etc/pianoml/sitemap.env
+
+status=0
+for env in $ENVS; do
+  out="$SITEMAPS_DIR/$env"
+  rm -rf "$out.new"
+  mkdir -p "$out.new"
+  echo "== $env"
+  if docker run --rm --network pianoml-edge \
+      -v "$GENERATOR_DIR:/app:ro" -v "$out.new:/out" \
+      -e SITEMAP_API_URL="http://pianoml-$env-backend:8080" -e SITEMAP_OUT_DIR=/out \
+      "$NODE_IMAGE" node /app/scripts/generate-sitemap.js < /dev/null \
+    && [[ -s "$out.new/sitemap.xml" ]]; then
+    chmod 755 "$out.new"
+    rm -rf "$out.old"
+    [[ -d "$out" ]] && mv "$out" "$out.old"
+    mv "$out.new" "$out"
+    rm -rf "$out.old"
+    echo "OK $env: $(find "$out" -type f | wc -l) files"
+  else
+    rm -rf "$out.new"
+    echo "FAILED $env: previous sitemaps kept"
+    status=1
+  fi
+done
+exit $status

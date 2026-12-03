@@ -1,17 +1,22 @@
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 const https = require('https');
 const zlib = require('zlib');
 const { readLocales, localizedPath } = require('./lib/i18n-config');
 
-const SRC_DIR = path.join(__dirname, '../src');
+// Where the sitemaps are written, and the API they are built from. In CI and locally: src/ (copied into the build)
+// and the public API. On the server (deploy/ansible, role sitemap), a nightly job sets both: a directory the edge
+// Caddy serves, and the backend container itself.
+const SRC_DIR = process.env.SITEMAP_OUT_DIR || path.join(__dirname, '../src');
+const API_URL = process.env.SITEMAP_API_URL || 'https://api.pianoml.org';
 const BASE_URL = 'https://pianoml.org';
 // Search engines read at most 50,000 URLs or 50 MB per sitemap file: past either, one file per language.
 const MAX_URLS_PER_FILE = 50000;
 const MAX_BYTES_PER_FILE = 50 * 1024 * 1024;
-const GENRE_API_URL = 'https://api.pianoml.org/score/genre/browse';
-const AUTHOR_API_URL = 'https://api.pianoml.org/score/author/browse';
-const SCORE_SEARCH_API_URL = 'https://api.pianoml.org/score/search';
+const GENRE_API_URL = `${API_URL}/score/genre/browse`;
+const AUTHOR_API_URL = `${API_URL}/score/author/browse`;
+const SCORE_SEARCH_API_URL = `${API_URL}/score/search`;
 const SCORE_PAGINATION_LIMIT = 100;
 const BLOG_DIR = path.join(__dirname, '../src/assets/blog');
 // Kept out of the index by robots.txt, so they do not belong in the sitemap.
@@ -60,7 +65,12 @@ function blogUrls() {
  */
 function fetchFromApi(url) {
   return new Promise((resolve, reject) => {
-    https.get(url, (res) => {
+    (url.startsWith('http:') ? http : https).get(url, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error(`${url} answered ${res.statusCode}`));
+        return;
+      }
       let data = '';
       
       res.on('data', (chunk) => {
@@ -310,6 +320,8 @@ async function main() {
     const scores = await fetchAllScores();
 
     console.log(`✓ Found ${scores.length} scores`);
+    // An empty catalogue means the API is broken, not that the site has no scores: keep the previous sitemaps.
+    if (scores.length === 0) throw new Error('the API returned no scores');
     
     console.log('Generating sitemap...');
     const { files, urls } = generateSitemap(genres, authors, scores);
@@ -320,7 +332,7 @@ async function main() {
     }
     for (const [file, xml] of Object.entries(files)) {
       fs.writeFileSync(path.join(SRC_DIR, file), file.endsWith('.gz') ? zlib.gzipSync(xml, { level: 9 }) : xml);
-      console.log(`✓ Sitemap generated successfully at src/${file}`);
+      console.log(`✓ Sitemap generated successfully at ${path.join(SRC_DIR, file)}`);
     }
     console.log(`✓ Total URLs: ${urls.length}`);
     console.log('\n📊 URLs by priority (sorted):');

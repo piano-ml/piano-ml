@@ -1,10 +1,11 @@
 # Deploys PianoML on an equipped host (site.yml): the edge Caddy and every environment of pianoml_envs.
 #   ansible-playbook deploy.yml --vault-password-file ~/.ansible/pianoml-vault-pass
 #   ansible-playbook deploy.yml --vault-password-file ~/.ansible/pianoml-vault-pass -e only=staging
-# Then the nightly database backups (role backup).
+# Then the nightly database backups (role backup) and sitemaps (role sitemap).
 - name: Deploy PianoML
   hosts: poney
   roles:
     - edge
     - pianoml
     - backup
+    - sitemap
