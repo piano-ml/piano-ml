@@ -1,41 +1,29 @@
-# PianoML self-hosted deployment: Caddy (HTTPS, Let's Encrypt) -> frontend (Angular SSR) + backend (Spring) -> Postgres.
+# One PianoML environment (prod or staging): frontend (Angular SSR) + backend (Spring) -> Postgres.
+# HTTPS is the edge stack's job (deploy/edge: one Caddy for every environment on the host). It reaches this
+# stack's frontend and backend on the shared pianoml-edge network; nothing here publishes a port.
 #
-#   cp .env.example .env   # then fill it in (pushed by Ansible on the server)
+# On the server, Ansible (deploy/ansible) puts this file in /opt/pianoml/<environment>/ next to its .env:
+#   docker network create pianoml-edge   # once per host
+#   cp .env.example .env                 # then fill it in
 #   docker compose pull && docker compose up -d
 #
-# Images: the GHCR builds of a branch (IMAGE_TAG: develop or main, see .github/workflows/build.yaml).
-#
-# State lives in ./data (bind mounts, back it up): ./data/postgres, ./data/tls (certificates), ./data/caddy-config.
-# Only Caddy publishes ports; the other services are reachable on the compose network only.
+# Images: the GHCR builds of a branch (IMAGE_TAG: main for prod, develop for staging, see
+# .github/workflows/build.yaml). State lives in ./data/postgres (bind mount, back it up).
 
 services:
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      SITE_HOST: ${SITE_HOST:?set SITE_HOST in .env}
-      API_HOST: ${API_HOST:?set API_HOST in .env}
-      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./data/tls:/data
-      - ./data/caddy-config:/config
-    depends_on:
-      - frontend
-      - backend
-
   frontend:
     image: ghcr.io/piano-ml/pianoml-fe:${IMAGE_TAG:-develop}
     restart: unless-stopped
     environment:
       # Read at startup: the API the browser and SSR call, and the hosts SSR accepts.
-      API_URL: https://${API_HOST}
-      NG_ALLOWED_HOSTS: ${SITE_HOST}
+      API_URL: https://${API_HOST:?set API_HOST in .env}
+      NG_ALLOWED_HOSTS: ${SITE_HOSTS:?set SITE_HOSTS in .env}
       PORT: "4000"
+    networks:
+      default:
+      edge:
+        # The name the edge Caddy proxies to.
+        aliases: ["pianoml-${PIANOML_ENV:?set PIANOML_ENV in .env}-frontend"]
 
   backend:
     image: ghcr.io/piano-ml/pianoml:${IMAGE_TAG:-develop}
@@ -45,7 +33,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-pianoml}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-pianoml}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      SITE_URL: https://${SITE_HOST}
+      SITE_URL: https://${SITE_HOST:?set SITE_HOST in .env}
       API_URL: https://${API_HOST}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -55,14 +43,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      default:
+      edge:
+        aliases: ["pianoml-${PIANOML_ENV}-backend"]
 
+  # On this stack's own network only: never reachable from the edge or the other environment.
   db:
     image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-pianoml}
       POSTGRES_USER: ${POSTGRES_USER:-pianoml}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       # Postgres 18+ keeps its data in /var/lib/postgresql/<major>/docker: mount the parent, so a major
       # upgrade (pg_upgrade --link) finds both versions on the same mount.
@@ -82,3 +75,8 @@ services:
     mem_limit: 2g
     # Shared memory segments (Docker's default /dev/shm is 64 MB).
     shm_size: 256m
+
+networks:
+  edge:
+    external: true
+    name: pianoml-edge

@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+# One site block per host name of every environment (deploy/ansible/group_vars/poney/vars.yml). Caddy gets
+# their Let's Encrypt certificates (HTTP-01 / TLS-ALPN-01: the DNS must point here first).
+{
+	email {{ vault_acme_email }}
+}
+{% for name, env in pianoml_envs.items() %}
+
+# {{ name }} ({{ env.image_tag }} images)
+{{ ([env.site_host] + env.site_aliases) | join(', ') }} {
+	encode zstd gzip
+	reverse_proxy pianoml-{{ name }}-frontend:4000
+}
+
+{{ env.api_host }} {
+	encode zstd gzip
+	# Long-lived WebSocket (coach bridge) and SSE (MCP) connections pass through reverse_proxy as is.
+	reverse_proxy pianoml-{{ name }}-backend:8080
+}
+{% endfor %}

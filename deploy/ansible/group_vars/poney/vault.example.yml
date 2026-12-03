@@ -1,9 +1,17 @@
 # Copy to vault.yml, fill in, then encrypt it before committing:
 #   ansible-vault encrypt group_vars/poney/vault.yml
-# Generate the password and the JWT secret with: openssl rand -hex 48
+# Generate passwords and JWT secrets with: openssl rand -hex 48
 vault_acme_email: ""
-vault_postgres_password: ""
-vault_jwt_secret: ""
+# Per environment (keys of pianoml_envs in vars.yml). The database password is set when the database is
+# created (first start): changing it here later breaks the backend's connection.
+vault_envs:
+  prod:
+    postgres_password: ""
+    jwt_secret: ""
+  staging:
+    postgres_password: ""
+    jwt_secret: ""
+# Shared by every environment.
 vault_resend_api_key: ""
 vault_youtube_api_key: ""
 vault_s3_access_key: ""

@@ -1,3 +1,5 @@
-pianoml_dir: /opt/pianoml
+pianoml_root: /opt/pianoml
 # Repository root, where docker-compose.yaml and deploy/ live.
 pianoml_repo_root: "{{ playbook_dir }}/../.."
+# The environments to deploy: all, or those of -e only=staging (comma-separated).
+pianoml_deploy_envs: "{{ only.split(',') if only is defined else pianoml_envs.keys() | list }}"

@@ -1,0 +1,120 @@
+# Replaces an environment's database with a copy of the production Cloud SQL database:
+#   ansible-playbook restore-db.yml --vault-password-file ~/.ansible/pianoml-vault-pass -e env=prod
+#
+# 1. On this machine (gcloud logged in): export to a temporary Cloud Storage bucket, download, delete the bucket.
+# 2. On the host: stop the backend, drop the pianoml schema, load the dump, ANALYZE, start the backend.
+# Everything in the environment's database is lost. The dump (user emails, password hashes) is deleted after.
+- name: Copy the Cloud SQL database into an environment
+  hosts: poney
+  vars:
+    gcloud_project: sectrack
+    cloudsql_instance: pianoml-db
+    cloudsql_database: pianoml
+    gcloud_location: us-central1
+    stack_dir: "/opt/pianoml/{{ env }}"
+    local_dump: "{{ lookup('env', 'TMPDIR') | default('/tmp', true) }}/pianoml-{{ env }}.sql.gz"
+    remote_dump: /root/pianoml-restore.sql.gz
+    psql: docker compose exec -T db psql -U pianoml -d pianoml -v ON_ERROR_STOP=1 -q
+  tasks:
+    - name: Check the environment
+      ansible.builtin.assert:
+        that: env is defined and env in pianoml_envs
+        fail_msg: "Pass -e env=<one of {{ pianoml_envs.keys() | list | join(', ') }}>."
+        quiet: true
+
+    # Fixed once: a templated var would be evaluated again (another timestamp) by every task.
+    - name: Name the temporary bucket
+      ansible.builtin.set_fact:
+        bucket: "gs://pianoml-db-export-{{ now(utc=true, fmt='%Y%m%d%H%M%S') }}-{{ 999999 | random }}"
+
+    - name: Export Cloud SQL (on this machine)
+      delegate_to: localhost
+      run_once: true
+      block:
+        - name: Find the Cloud SQL service account
+          ansible.builtin.command: >-
+            gcloud sql instances describe {{ cloudsql_instance }} --project {{ gcloud_project }}
+            --format=value(serviceAccountEmailAddress)
+          register: cloudsql_sa
+          changed_when: false
+
+        - name: Create the temporary bucket
+          ansible.builtin.command: >-
+            gcloud storage buckets create {{ bucket }} --project {{ gcloud_project }}
+            --location {{ gcloud_location }} --uniform-bucket-level-access --quiet
+
+        - name: Let Cloud SQL write to it
+          ansible.builtin.command: >-
+            gcloud storage buckets add-iam-policy-binding {{ bucket }}
+            --member serviceAccount:{{ cloudsql_sa.stdout }} --role roles/storage.objectAdmin --quiet
+
+        - name: Export the database
+          ansible.builtin.command: >-
+            gcloud sql export sql {{ cloudsql_instance }} {{ bucket }}/pianoml.sql.gz
+            --database {{ cloudsql_database }} --project {{ gcloud_project }} --quiet
+
+        - name: Download the dump
+          ansible.builtin.command: gcloud storage cp --quiet {{ bucket }}/pianoml.sql.gz {{ local_dump }}
+      always:
+        - name: Delete the temporary bucket
+          ansible.builtin.command: gcloud storage rm -r {{ bucket }} --quiet
+          failed_when: false
+
+    - name: Restore on the host
+      block:
+        - name: Upload the dump
+          ansible.builtin.copy:
+            src: "{{ local_dump }}"
+            dest: "{{ remote_dump }}"
+            mode: "0600"
+
+        - name: Stop the backend
+          ansible.builtin.command:
+            cmd: docker compose stop backend
+            chdir: "{{ stack_dir }}"
+
+        - name: Drop the schema
+          ansible.builtin.shell:
+            cmd: echo 'DROP SCHEMA IF EXISTS pianoml CASCADE;' | {{ psql }}
+            chdir: "{{ stack_dir }}"
+
+        # Cloud SQL dumps have no owners; the one grant to cloudsqlsuperuser (a Cloud SQL role) is left out.
+        - name: Load the dump
+          ansible.builtin.shell:
+            cmd: >-
+              set -o pipefail;
+              zcat {{ remote_dump }} | grep -v '^GRANT ALL ON SCHEMA public TO cloudsqlsuperuser;$' | {{ psql }}
+            chdir: "{{ stack_dir }}"
+            executable: /bin/bash
+
+        - name: Update the planner statistics
+          ansible.builtin.shell:
+            cmd: echo 'ANALYZE;' | {{ psql }}
+            chdir: "{{ stack_dir }}"
+
+        - name: Count the scores
+          ansible.builtin.command:
+            cmd: docker compose exec -T db psql -U pianoml -d pianoml -Atc 'select count(*) from pianoml.score'
+            chdir: "{{ stack_dir }}"
+          register: score_count
+          changed_when: false
+
+        - name: Report
+          ansible.builtin.debug:
+            msg: "{{ env }}: {{ score_count.stdout }} scores restored."
+      always:
+        - name: Start the backend
+          ansible.builtin.command:
+            cmd: docker compose start backend
+            chdir: "{{ stack_dir }}"
+
+        - name: Delete the dump on the host
+          ansible.builtin.file:
+            path: "{{ remote_dump }}"
+            state: absent
+
+        - name: Delete the dump on this machine
+          delegate_to: localhost
+          ansible.builtin.file:
+            path: "{{ local_dump }}"
+            state: absent

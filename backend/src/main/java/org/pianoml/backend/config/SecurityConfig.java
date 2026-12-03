@@ -37,8 +37,9 @@ public class SecurityConfig {
     "https://pianoml.org",
     "https://www.pianoml.org",
     "https://staging.pianoml.org",
-    // Self-hosted deployment (docker-compose.yaml, `poney` profile).
-    "https://poney.pianoml.org"
+    // Self-hosted deployment (docker-compose.yaml, `poney` profile): staging and prod.
+    "https://poney.pianoml.org",
+    "https://prod.pianoml.org"
   );
 
   @Autowired
