@@ -16,25 +16,28 @@ npm test                  # headless, against https://pianoml.org
 
 | Option | Example |
 |---|---|
-| Another site | `BASE_URL=https://staging.pianoml.org npm test` |
+| Another site | `BASE_URL=https://poney.pianoml.org npm test` (staging) |
 | Watch the browser | `npm run test:headed` |
 
 From `frontend/`: `npm run acceptance`.
 
 On failure, a screenshot and a Playwright trace (`npx playwright show-trace <file>`) are written to `output/`.
 
-## In CI (develop)
+## In CI (staging)
 
-`.github/workflows/acceptance.yaml` runs on every push to `develop` (or by hand: Actions → "Acceptance (develop)" →
-Run workflow). It reports a status and gates nothing: the build and deploy (`build.yaml`) never wait for it.
+`.github/workflows/acceptance.yaml` runs after every successful build of `develop` (or by hand: Actions →
+"Acceptance (staging)" → Run workflow). It reports a status and gates nothing.
 
-- **Acceptance**: the frontend image built from the commit is served as `https://pianoml.org` on the runner, with a
-  self-signed certificate (`ci/serve.sh`, `ci/nginx.conf`). With `SITE_ADDRESS=127.0.0.1`, Chromium resolves only
-  `pianoml.org` to it (`codecept.conf.js`), so the page has the production origin and the **production API**
-  (`api.pianoml.org`) accepts it. Every scenario runs, including `account`, which writes to production.
-- **Pack scripts**: `backend/scripts/test_midi.sh` and `test.sh`, inside the backend image built from the commit.
+- It tests what was deployed: staging (https://poney.pianoml.org) deploys the new `:develop` images by itself
+  (`deploy/ansible`, role `autodeploy`), and the workflow first waits until
+  `https://poney.pianoml.org/.well-known/pianoml-deployed.json` shows the digests of this build's images
+  (`tree-<git tree hash>`).
+- **Acceptance**: every scenario against staging and its own API, a copy of production's data. The `account` and
+  `coach` scenarios create and delete their accounts there, never on production.
+- **Pack scripts**: `backend/scripts/test_midi.sh` and `test.sh`, inside that backend image.
 
-Same thing locally, with any frontend image (port 443 must be free):
+The previous setup served a freshly built frontend as `https://pianoml.org` on the runner, against the production
+API; `ci/serve.sh` still does that by hand:
 
 ```bash
 frontend/acceptance/ci/serve.sh start ghcr.io/piano-ml/pianoml-fe:develop

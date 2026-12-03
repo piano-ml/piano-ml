@@ -1,119 +1,126 @@
-name: Acceptance (develop)
+name: Acceptance (staging)
 
-# Informational: reports a status on develop commits, gates nothing. It is a workflow of its own, so
-# build.yaml (tests, images, deploy) never waits for it, and a failure only shows as a red check.
-#  - pack scripts: backend/scripts/test_midi.sh and test.sh inside the backend image built from the commit;
-#  - acceptance: frontend/acceptance (CodeceptJS) against the frontend image built from the commit, served as
-#    https://pianoml.org, with the production API. The account scenario writes to production (it creates,
-#    uses and deletes its own account and scores).
+# Informational: reports a status on develop builds, gates nothing. It tests what was actually deployed: once
+# build.yaml has pushed the images of a develop commit, staging (poney.pianoml.org) deploys them by itself
+# (deploy/ansible, role autodeploy); this workflow waits until staging runs exactly those images, then
+#  - pack scripts: backend/scripts/test_midi.sh and test.sh inside that backend image (tree-<hash>);
+#  - acceptance: frontend/acceptance (CodeceptJS) against https://poney.pianoml.org and its own API. The account and
+#    coach scenarios create, use and delete their own accounts and scores there: never on production.
 on:
-  push:
+  workflow_run:
+    workflows: ["Build and Push to GHCR"]
+    types: [completed]
     branches: [develop]
   workflow_dispatch:
 
-# One run at a time: two account scenarios at once would share the same production account.
+# A newer develop build supersedes this one: staging moves on to its images, so stop waiting for these.
 concurrency:
   group: acceptance
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
-  packages: read # registry layer caches of build.yaml
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/pianoml
   IMAGE_FRONTEND: ghcr.io/${{ github.repository_owner }}/pianoml-fe
+  STAGING_URL: https://poney.pianoml.org
+  STAGING_API_URL: https://api.poney.pianoml.org
+  # The develop commit to test: the one build.yaml built, or the branch tip when run by hand.
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
+  deployed:
+    name: Wait for staging to run this build
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    outputs:
+      tree: ${{ steps.images.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+
+      # build.yaml tags both images tree-<hash>; their manifest digests are what staging must run.
+      - name: Images of this build
+        id: images
+        run: |
+          set -euo pipefail
+          tree=$(git rev-parse 'HEAD^{tree}')
+          digest() {
+            local repo=${1#ghcr.io/} token
+            token=$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r .token)
+            curl -fsSI -H "Authorization: Bearer ${token}" \
+              -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+              "https://ghcr.io/v2/${repo}/manifests/tree-${tree}" | tr -d '\r' | awk 'tolower($1) == "docker-content-digest:" { print $2 }'
+          }
+          frontend=$(digest "$IMAGE_FRONTEND" || true)
+          backend=$(digest "$IMAGE_BACKEND" || true)
+          [ -n "$frontend" ] && [ -n "$backend" ] || { echo "::error::No images tagged tree-${tree}"; exit 1; }
+          echo "tree=${tree}" >> "$GITHUB_OUTPUT"
+          echo "frontend=${frontend}" >> "$GITHUB_OUTPUT"
+          echo "backend=${backend}" >> "$GITHUB_OUTPUT"
+          echo "### ${COMMIT::7}: tree \`${tree}\`, frontend \`${frontend}\`, backend \`${backend}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Staging publishes the digests it runs (role autodeploy), written once the new backend has started.
+      - name: Wait for staging
+        env:
+          FRONTEND: ${{ steps.images.outputs.frontend }}
+          BACKEND: ${{ steps.images.outputs.backend }}
+        run: |
+          set -uo pipefail
+          for _ in $(seq 1 60); do
+            deployed=$(curl -fsS "${STAGING_URL}/.well-known/pianoml-deployed.json" || true)
+            if [ "$(jq -r .frontend <<< "$deployed" 2>/dev/null)" = "$FRONTEND" ] \
+              && [ "$(jq -r .backend <<< "$deployed" 2>/dev/null)" = "$BACKEND" ] \
+              && curl -fsS -o /dev/null "${STAGING_API_URL}/score/stats"; then
+              echo "Staging runs this build: ${deployed}"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Staging did not run this build within 20 minutes (last seen: ${deployed:-nothing})"
+          exit 1
+
   pack-scripts:
     name: Pack scripts (backend image)
+    needs: deployed
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@v6
         with:
-          java-version: '25'
-          distribution: 'temurin'
-          cache: maven
+          ref: ${{ env.COMMIT }}
 
-      - name: Build the jar
-        working-directory: ./backend
-        run: mvn --batch-mode -DskipTests package
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Login to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build the backend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./backend
-          load: true
-          provenance: false
-          tags: pianoml:acceptance
-          cache-from: type=registry,ref=${{ env.IMAGE_BACKEND }}:cache
+      - name: Pull the backend image
+        run: docker pull --quiet "${IMAGE_BACKEND}:tree-${{ needs.deployed.outputs.tree }}"
 
       # The scripts run where they run in production: in the image, as appuser, from /home/appuser.
       - name: test_midi.sh (track selection)
-        run: docker run --rm --entrypoint bash -w /home/appuser pianoml:acceptance scripts/test_midi.sh
+        run: docker run --rm --entrypoint bash -w /home/appuser "${IMAGE_BACKEND}:tree-${{ needs.deployed.outputs.tree }}" scripts/test_midi.sh
 
       - name: test.sh (every *2pack.sh)
         if: ${{ !cancelled() }}
-        run: docker run --rm --entrypoint bash -w /home/appuser pianoml:acceptance scripts/test.sh
+        run: docker run --rm --entrypoint bash -w /home/appuser "${IMAGE_BACKEND}:tree-${{ needs.deployed.outputs.tree }}" scripts/test.sh
 
   acceptance:
-    name: Acceptance (frontend image, production API)
+    name: Acceptance (staging)
+    needs: deployed
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '26.13.0'
           cache: 'npm'
-          cache-dependency-path: |
-            frontend/package-lock.json
-            frontend/acceptance/package-lock.json
-
-      - name: Build the frontend
-        working-directory: ./frontend
-        run: |
-          npm --legacy-peer-deps install
-          npm run build:prod
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Login to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build the frontend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./frontend
-          load: true
-          provenance: false
-          tags: pianoml-fe:acceptance
-          cache-from: type=registry,ref=${{ env.IMAGE_FRONTEND }}:cache
-
-      - name: Serve it as https://pianoml.org
-        run: frontend/acceptance/ci/serve.sh start pianoml-fe:acceptance
+          cache-dependency-path: frontend/acceptance/package-lock.json
 
       - name: Install the acceptance tests
         working-directory: ./frontend/acceptance
@@ -139,22 +146,13 @@ jobs:
       - name: Run the acceptance tests
         working-directory: ./frontend/acceptance
         env:
-          BASE_URL: https://pianoml.org
-          SITE_ADDRESS: 127.0.0.1
+          BASE_URL: ${{ env.STAGING_URL }}
         run: npx codeceptjs run --steps
-
-      - name: Frontend container logs
-        if: failure()
-        run: frontend/acceptance/ci/serve.sh logs
 
       - name: Upload screenshots and traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: acceptance-output-${{ github.sha }}
+          name: acceptance-output-${{ env.COMMIT }}
           path: frontend/acceptance/output/
           retention-days: 7
-
-      - name: Stop the frontend image
-        if: always()
-        run: frontend/acceptance/ci/serve.sh stop

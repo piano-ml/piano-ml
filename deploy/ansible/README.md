@@ -130,6 +130,9 @@ merged release PR reaches pianoml.org, a few minutes after CI pushes the images.
 - Postgres, the edge Caddy and every configuration change (compose file, `.env`, `postgresql.conf`, Caddyfile, roles)
   still need `ansible-playbook deploy.yml`.
 - No inbound access and no secret in GitHub: the host pulls public images from GHCR.
+- After each check, the digests each environment runs are written to `/opt/pianoml/status/<env>.json` (once a new
+  backend has started), served at `https://<site>/.well-known/pianoml-deployed.json`: the acceptance workflow waits
+  for staging to run the images of the build it tests.
 
 ```sh
 journalctl -u pianoml-autodeploy.service            # what was deployed, when
