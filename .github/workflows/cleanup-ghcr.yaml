@@ -26,12 +26,15 @@ jobs:
           min-versions-to-keep: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Keep only last 5 tagged versions
+      # Counts versions whatever their tags (the action cannot keep a version by tag): :main can be a version built
+      # on develop several builds ago (build.yaml retags it, tree-<hash>), so keep enough of them that it stays.
+      # Public packages cost nothing to store, and versions share most of their layers.
+      - name: Keep only the last 30 tagged versions
         uses: actions/delete-package-versions@v5
         with:
           package-name: ${{ matrix.image }}
           package-type: container
           delete-only-untagged-versions: false
-          min-versions-to-keep: 5
+          min-versions-to-keep: 30
           token: ${{ secrets.GITHUB_TOKEN }}
 
