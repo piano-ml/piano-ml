@@ -43,7 +43,7 @@ public class PackService {
   private WorkloadRepository workloadRepository;
 
   @Autowired
-  private CloudRunJobService cloudRunJobService;
+  private WorkloadLauncher workloadLauncher;
 
   @Value("${aws.s3.bucket-name:'no-bucket'}")
   private String bucketName;
@@ -156,7 +156,7 @@ public class PackService {
 
   private void triggerCloudRunJob(PackScriptDto packScriptDto, Workload workload, String s3Key) {
     try {
-      cloudRunJobService.executeJob(packScriptDto.getId(), s3Key)
+      workloadLauncher.executeJob(packScriptDto.getId(), s3Key)
         .whenComplete((executionName, throwable) -> {
           // CloudRunJobService completes with null (not exceptionally) when the job could not start: without this
           // check such a workload stayed PENDING forever

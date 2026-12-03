@@ -7,6 +7,7 @@ import com.google.cloud.run.v2.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.pianoml.backend.config.GoogleCloudProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
@@ -14,16 +15,19 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.CompletableFuture;
 
+/** Runs the Cloud Run job that processes PENDING workloads: the default {@link WorkloadLauncher}. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class CloudRunJobService {
+@ConditionalOnProperty(name = "workload.launcher", havingValue = "cloud-run", matchIfMissing = true)
+public class CloudRunJobService implements WorkloadLauncher {
 
   private final GoogleCloudProperties googleCloudProperties;
 
   /**
    * Execute a Cloud Run job with the specified arguments and environment variables
    */
+  @Override
   public CompletableFuture<String> executeJob(String scoreId, String s3Key) {
     return CompletableFuture.supplyAsync(() -> {
       try {

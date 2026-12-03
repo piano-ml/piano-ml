@@ -12,6 +12,12 @@
 	reverse_proxy pianoml-{{ name }}-frontend:4000
 }
 
+{% if env.site_redirects | default([]) %}
+{{ env.site_redirects | join(', ') }} {
+	redir https://{{ env.site_host }}{uri} permanent
+}
+
+{% endif %}
 {{ env.api_host }} {
 	encode zstd gzip
 	# Long-lived WebSocket (coach bridge) and SSE (MCP) connections pass through reverse_proxy as is.

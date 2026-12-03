@@ -8,6 +8,9 @@ The host runs two PianoML environments behind one edge Caddy:
 | staging     | `:develop`  | poney.pianoml.org | api.poney.pianoml.org | `/opt/pianoml/staging` |
 
 - Each environment is the root `docker-compose.yaml` with its own `.env` and Postgres (`data/postgres`).
+- PDF and image imports (OMR) run in each environment's `worker` service: the backend image with
+  `--watch-workloads`, polling for PENDING workloads (`workload.launcher=queue` in the `poney` profile). On
+  Google Cloud the backend starts the Cloud Run job instead (`workload.launcher` unset: `cloud-run`).
 - The edge stack (`deploy/edge`, in `/opt/pianoml/edge`) holds ports 80/443 and the Let's Encrypt
   certificates (`data/tls`). It proxies to `pianoml-<env>-frontend` / `pianoml-<env>-backend` on the shared
   `pianoml-edge` network.
@@ -75,3 +78,24 @@ gpg --batch --pinentry-mode loopback --passphrase-file /etc/pianoml/backup.passp
 ```
 
 No alerting yet: check `systemctl status pianoml-backup.service` (failed after a bad night).
+## Moving pianoml.org to this host
+
+`deploy.yml` checks the public DNS of every listed name (A, and AAAA if any, must point to this host only)
+before writing the Caddyfile: it stops instead of letting Caddy fail Let's Encrypt validations.
+
+1. A few hours before: lower the TTL of `pianoml.org`, `www.pianoml.org` and `api.pianoml.org` to 300 s
+   (they are 10800 s: wait that long for the old TTL to expire).
+2. Copy the data, just before the DNS change (writes on Cloud Run after this point are lost):
+   `ansible-playbook restore-db.yml $VAULT -e env=prod`
+3. DNS at Gandi: `pianoml.org` A `51.159.71.181` and AAAA `2001:bc8:610:0:224:ecff:fef2:2aea` (replacing
+   Google's records); `www.pianoml.org` and `api.pianoml.org` CNAME `pianoml.org` (replacing
+   `ghs.googlehosted.com`).
+4. Once the names resolve to this host on public DNS, in `group_vars/poney/vars.yml`, prod:
+   ```yaml
+   site_host: pianoml.org
+   site_aliases: [www.pianoml.org]        # the frontend redirects www to pianoml.org
+   site_redirects: [prod.pianoml.org]     # Caddy redirects permanently to site_host
+   api_host: api.pianoml.org
+   ```
+   then `ansible-playbook deploy.yml $VAULT -e only=prod` (Caddy reloads and gets the certificates).
+5. Rollback: point the DNS back to Google (Cloud Run is untouched); writes made here in between are lost.
