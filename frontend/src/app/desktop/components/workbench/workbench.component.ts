@@ -258,9 +258,11 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
   /** In the corner: after a while, on a tap, or while the next count-in shows. */
   protected readonly takeSummaryCompact = computed(() => this.takeSummaryFolded() || this.beat() !== null);
   private takeSummaryTimer?: ReturnType<typeof setTimeout>;
+  /** In a loop: the summary of the last pass, shown once the loop is stopped, not between passes (#489). */
+  private loopSummary: { take: PracticeTake; previous: PracticeTake | null } | null = null;
   private readonly takeSummaryEffect = effect(() => {
     const take = this.practiceRecorder.lastTake();
-    untracked(() => this.showTakeSummary(take?.completed && take.notesExpected ? take : null));
+    untracked(() => this.onTakeEnded(take));
   });
 
   constructor(
@@ -1474,12 +1476,29 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
   }
 
 
-  /** A pass ended (or another item was loaded: null): its summary, in the middle, then folded into the corner. */
-  private showTakeSummary(take: PracticeTake | null) {
+  /**
+   * A take ended (or another item was loaded: null). A pass that reached the end of the range shows its summary;
+   * in a loop it is kept for when the loop is stopped, so that the passes follow one another as through a repeat.
+   */
+  private onTakeEnded(take: PracticeTake | null) {
+    const passed = take?.completed && take.notesExpected ? take : null;
+    const summary = passed && { take: passed, previous: this.practiceRecorder.previousTake() };
+    if (summary && this.playConfiguration.isLoop) {
+      this.loopSummary = summary;
+      return;
+    }
+    // Stopped (an unfinished take) during a loop: the last pass it completed
+    const shown = summary ?? (take && !take.completed ? this.loopSummary : null);
+    this.loopSummary = null;
+    this.showTakeSummary(shown);
+  }
+
+  /** A pass to show (null: none): its summary, in the middle, then folded into the corner. */
+  private showTakeSummary(summary: { take: PracticeTake; previous: PracticeTake | null } | null) {
     clearTimeout(this.takeSummaryTimer);
     this.takeSummaryFolded.set(false);
-    this.takeSummary.set(take && { take, previous: this.practiceRecorder.previousTake() });
-    if (take) {
+    this.takeSummary.set(summary);
+    if (summary) {
       this.takeSummaryTimer = setTimeout(() => this.takeSummaryFolded.set(true), TAKE_SUMMARY_FOLD_MS);
     }
   }
