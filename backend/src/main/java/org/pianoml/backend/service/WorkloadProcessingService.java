@@ -44,6 +44,8 @@ public class WorkloadProcessingService {
 
   private final LibraryCache libraryCache;
 
+  private final ScoreReadyNotifier scoreReadyNotifier;
+
   private final S3Client s3Client;
 
   @Value("${aws.s3.bucket-name:'no-bucket'}")
@@ -62,8 +64,14 @@ public class WorkloadProcessingService {
   /**
    * Long-running worker ({@code --watch-workloads}, self-hosted deployments): processes the pending workloads,
    * then looks again every {@code interval}. Never returns, except when the thread is interrupted.
+   * There is a single worker per deployment, so a workload still RUNNING when it starts was left behind by the
+   * previous worker (stopped by a deploy or a crash mid-OMR): it is processed again.
    */
   public void watchWorkloads(Duration interval) {
+    int requeued = workloadRepository.requeueRunningWorkloads();
+    if (requeued > 0) {
+      log.warn("Requeued {} workload(s) left RUNNING by a stopped worker", requeued);
+    }
     log.info("Watching for pending workloads every {}", interval);
     while (!Thread.currentThread().isInterrupted()) {
       try {
@@ -148,6 +156,7 @@ public class WorkloadProcessingService {
       workload.setStatus(Workload.WorkloadStatus.COMPLETED);
       workloadRepository.save(workload);
       log.info("Successfully saved workload {} and score {}", workload.getId(), score.getId());
+      scoreReadyNotifier.scoreReady(score);
     } catch (Exception e) {
       log.error("Error processing OMR PDF for workload {}: {}", workload.getId(), e.getMessage(), e);
       workload.setErrorMessage(e.getMessage());

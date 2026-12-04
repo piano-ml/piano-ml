@@ -28,7 +28,8 @@ class WorkloadWatchTest {
   void setUp() {
     workloadRepository = mock(WorkloadRepository.class);
     processing = spy(new WorkloadProcessingService(workloadRepository, mock(ScoreRepository.class),
-      mock(PackService.class), mock(ScoreService.class), mock(LibraryCache.class), mock(S3Client.class)));
+      mock(PackService.class), mock(ScoreService.class), mock(LibraryCache.class), mock(ScoreReadyNotifier.class),
+      mock(S3Client.class)));
   }
 
   @AfterEach

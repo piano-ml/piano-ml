@@ -23,10 +23,10 @@ class PasswordResetMailTest {
 
   @Test
   void everySiteLanguageHasEveryText() throws IOException {
-    Properties english = PasswordResetMail.load("en");
+    Properties english = PasswordResetMail.TEXTS.load("en");
     assertThat(english).isNotEmpty();
     for (String locale : siteLocales()) {
-      Properties texts = PasswordResetMail.load(locale);
+      Properties texts = PasswordResetMail.TEXTS.load(locale);
       assertThat(texts.stringPropertyNames()).as(locale).isEqualTo(english.stringPropertyNames());
       texts.forEach((key, value) -> assertThat((String) value).as(locale + " " + key).isNotBlank());
       assertThat(texts.getProperty("greeting")).as(locale).contains("{name}");
