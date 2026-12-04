@@ -21,6 +21,13 @@ const EARLY_SLOTS = 8;
  */
 const EARLY_ONSETS = 4;
 
+/** A key played early that no onset took when a loop pass ended (see carryEarlyKeys()). */
+export interface CarriedEarlyKey {
+  midi: number;
+  token: number;
+  measure: number | undefined;
+}
+
 /** A key that matched no note due, maybe the next onset played early. */
 interface EarlyKey {
   midi: number;
@@ -534,6 +541,35 @@ export class PlayerAssessService implements OnDestroy {
         this.earlyListener(key.token, true);
         return;
       }
+    }
+  }
+
+  /**
+   * A loop pass ends: the keys played early that no onset took yet leave it, not counted wrong in its take. In a
+   * loop they may be the first onset of the next pass, as through a repeat (see restoreEarlyKeys()).
+   */
+  carryEarlyKeys(): CarriedEarlyKey[] {
+    const keys = this.early.slice(0, this.earlyCount).map(({ midi, token, measure }) => ({ midi, token, measure }));
+    for (const key of keys) {
+      this.count('wrong', key.measure, -1);
+    }
+    this.earlyCount = 0;
+    return keys;
+  }
+
+  /**
+   * The next pass of the loop started (after reset()): the keys carried are wrong in its take until its first
+   * onset takes them; the early listener is told how each turned out, under its token.
+   */
+  restoreEarlyKeys(keys: CarriedEarlyKey[]): void {
+    for (const key of keys.slice(-EARLY_SLOTS)) {
+      const slot = this.early[this.earlyCount++];
+      slot.midi = key.midi;
+      slot.onsets = this.earlyOnsets;
+      slot.reach = 1;
+      slot.token = key.token;
+      slot.measure = key.measure;
+      this.count('wrong', key.measure, 1);
     }
   }
 

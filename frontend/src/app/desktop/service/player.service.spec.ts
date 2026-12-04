@@ -442,13 +442,25 @@ describe('PlayerService', () => {
       afterEach(() => { vi.useRealTimers(); dispose?.(); });
 
       const red = (host: HTMLElement) => host.querySelectorAll('[fill="#FF0000"]').length;
+      /** The notes of the first onset (C5 in the right hand, C3 in the left) sound: the player learns their noteheads. */
+      function firstOnsetSounds(cfg: PlayConfiguration, hands: ('rh' | 'lh')[] = ['rh', 'lh']) {
+        const remember = (player as unknown as { rememberScoreNote(note: Note, hand: string): void }).rememberScoreNote.bind(player);
+        if (hands.includes('rh')) remember(cfg.midi!.tracks[0].notes[0], 'rh');
+        if (hands.includes('lh')) remember(cfg.midi!.tracks[1].notes[0], 'lh');
+      }
+      /** The noteheads drawn red, by pitch (half tones above C0, as OSMD names them). */
+      const redPitches = (osmd: { cursor: { GNotesUnderCursor(): unknown[] } }) =>
+        (osmd.cursor.GNotesUnderCursor() as { sourceNote: { halfTone: number }; getSVGGElement(): SVGGElement }[])
+          .filter((g) => g.getSVGGElement().querySelector('[fill="#FF0000"]'))
+          .map((g) => g.sourceNote.halfTone);
 
       it('shows BAD for a second, and the note on the score only once the playing is stopped', async () => {
-        load({ waitForRightHand: true });
+        const cfg = load({ waitForRightHand: true });
         const rendered = await renderScore(SIMPLE_SCORE);
         dispose = rendered.dispose;
         await player.setOsmd(rendered.osmd);
         rendered.osmd.cursor.reset();
+        firstOnsetSounds(cfg);
         vi.useFakeTimers();
         vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 73 }));
         await send(down(73));
@@ -484,11 +496,12 @@ describe('PlayerService', () => {
       });
 
       it('in wait mode, stopping judges the keys not judged yet, and shows them', async () => {
-        load({ waitForRightHand: true });
+        const cfg = load({ waitForRightHand: true });
         const rendered = await renderScore(SIMPLE_SCORE);
         dispose = rendered.dispose;
         await player.setOsmd(rendered.osmd);
         rendered.osmd.cursor.reset();
+        firstOnsetSounds(cfg);
         vi.useFakeTimers();
         vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 73, badToken: 1 }));
         await send(down(73));
@@ -541,6 +554,52 @@ describe('PlayerService', () => {
         expect(red(rendered.host)).toBe(0);
       });
 
+      it('waiting for the right hand, marks a wrong key on a right-hand note, never on the left hand', async () => {
+        const cfg = load({ waitForRightHand: true });
+        const rendered = await renderScore(SIMPLE_SCORE);
+        dispose = rendered.dispose;
+        await player.setOsmd(rendered.osmd);
+        rendered.osmd.cursor.reset();
+        firstOnsetSounds(cfg);
+        vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 50 })); // D3: closer to the left hand's C3
+        await send(down(50));
+        player.pause();
+        expect(redPitches(rendered.osmd)).toEqual([72 - 12]); // on the right hand's C5
+      });
+
+      it('no note of the hand waited for under the cursor: the key is counted wrong, not marked', async () => {
+        const cfg = load({ waitForRightHand: true });
+        const rendered = await renderScore(SIMPLE_SCORE);
+        dispose = rendered.dispose;
+        await player.setOsmd(rendered.osmd);
+        rendered.osmd.cursor.reset();
+        firstOnsetSounds(cfg, ['lh']); // the cursor on a note of the left hand only
+        vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 50 }));
+        const before = player.wrongNotes();
+        await send(down(50));
+        player.pause();
+        expect(player.wrongNotes()).toBe(before + 1);
+        expect(red(rendered.host)).toBe(0);
+      });
+
+      it('in a loop, a key early after the last onset is for the next pass', async () => {
+        vi.useFakeTimers();
+        const cfg = load({ waitForRightHand: true, isLoop: true });
+        await player.play(cfg);
+        const told = (token: number, matched: boolean) =>
+          (assess as unknown as { earlyListener(token: number, matched: boolean): void }).earlyListener(token, matched);
+        vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 72, badToken: 7 }));
+        const carried = [{ midi: 72, token: 7, measure: undefined }];
+        vi.spyOn(assess, 'carryEarlyKeys').mockReturnValue(carried);
+        const restore = vi.spyOn(assess, 'restoreEarlyKeys');
+        await send(down(72)); // after the last onset, meant for the first one of the next pass
+        onEnd!();
+        expect(player.message()).not.toBe('BAD'); // not judged at the end of the pass
+        expect(restore).toHaveBeenCalledWith(carried); // offered to the next pass
+        told(7, false); // its first onset came without it
+        expect(player.message()).toBe('BAD');
+      });
+
       it('a right key on the MIDI keyboard is never lit', async () => {
         load({ waitForRightHand: true });
         vi.spyOn(assess, 'getNewActual').mockReturnValue(status());
@@ -554,6 +613,7 @@ describe('PlayerService', () => {
         dispose = rendered.dispose;
         await player.setOsmd(rendered.osmd);
         rendered.osmd.cursor.reset();
+        firstOnsetSounds(cfg);
         vi.spyOn(assess, 'getNewActual').mockReturnValue(status({ bad: 73 }));
         await send(down(73));
         player.pause();

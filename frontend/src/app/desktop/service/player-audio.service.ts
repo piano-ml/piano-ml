@@ -373,8 +373,8 @@ export class PlayerAudioService implements OnDestroy {
     const noteDuration = note.duration * timeFactor;
     const transport = this.transport();
 
-    transport.schedule(this.untilWaitPause((time: number) => this.accompanimentNoteOn(channel, note.midi, note.velocity, time)), noteStart + offset);
-    transport.schedule(this.untilWaitPause((time: number) => this.noteOff(channel, note.midi, time)), noteStart + noteDuration + offset - this.waitShift());
+    transport.schedule(this.untilWaitPause((time: number) => this.accompanimentNoteOn(channel, note.midi, note.velocity, time)), this.onTick(noteStart + offset));
+    transport.schedule(this.untilWaitPause((time: number) => this.noteOff(channel, note.midi, time)), this.onTick(noteStart + noteDuration + offset, this.waitShift()));
   }
 
   /**
@@ -573,14 +573,25 @@ export class PlayerAudioService implements OnDestroy {
   }
 
   /**
-   * Wait mode: how much earlier the awaited onsets and every note-off are scheduled, one tick (about 1 ms, not
+   * Wait mode: how many ticks earlier the awaited onsets and every note-off are scheduled, one (about 1 ms, not
    * heard). The pause for an awaited note is then decided, and falls, before anything of its tick sounds: the other
    * hand, the accompaniment and the click of that onset wait for the key (#488), and the notes ending on it have
    * stopped, on the MIDI output and the play guide too. 0 when no hand is awaited.
    */
   private waitShift(): number {
     const config = this.state.playConfiguration;
-    return config?.waitForLeftHand || config?.waitForRightHand ? this.tickSeconds() : 0;
+    return config?.waitForLeftHand || config?.waitForRightHand ? 1 : 0;
+  }
+
+  /**
+   * The transport time of `seconds` on its nearest whole tick, `ticksEarlier` before ("1975i"). Tone stores an
+   * event on the tick below its time and calls it back at its exact time, the rest of the tick added: a pause
+   * 3/4 of a tick after an awaited note called back late in its tick fell after the next tick, which Tone had
+   * already run (its events skipped by untilWaitPause()) and does not run again on resume, the other hand's note
+   * of the awaited onset lost (#488). On whole ticks, the callbacks come on the ticks Tone runs.
+   */
+  private onTick(seconds: number, ticksEarlier = 0): string {
+    return `${Math.round(seconds / this.tickSeconds()) - ticksEarlier}i`;
   }
 
   /**
@@ -645,7 +656,7 @@ export class PlayerAudioService implements OnDestroy {
       this.spessasynth?.stopAll();
       this.guide.allOff();
       onEndCallback();
-    }), endTime);
+    }), this.onTick(endTime));
   }
 
   /**
@@ -659,7 +670,7 @@ export class PlayerAudioService implements OnDestroy {
    * Schedule une callback à un temps donné
    */
   schedule(callback: (time: number) => void, time: number): void {
-    this.transport().schedule(this.untilWaitPause(callback), time);
+    this.transport().schedule(this.untilWaitPause(callback), this.onTick(time));
   }
 
   /**
@@ -705,7 +716,7 @@ export class PlayerAudioService implements OnDestroy {
     const scheduleStartTime = noteTimeStart + offset;
     const scheduleEndTime = noteTimeEnd + offset;
     // Wait mode: the awaited onset and the note-off a tick early, before the sounds of their tick (see waitShift())
-    const shift = this.waitShift();
+    const ticksEarlier = this.waitShift();
 
     // Play-along: the notes of a hand played along are assessed by their due time. While listening (the app plays
     // both hands), a student who plays along anyway is assessed the same way, on every playable note.
@@ -730,7 +741,7 @@ export class PlayerAudioService implements OnDestroy {
         ? this.assess.learnExpectation(scheduleStartTime, scheduleEndTime, note, hand)
         : this.assess.getExpectation();
       callbacks.onNoteStart(time, note, liveStatus);
-    }), isHandAwaited ? scheduleStartTime - shift : scheduleStartTime);
+    }), this.onTick(scheduleStartTime, isHandAwaited ? ticksEarlier : 0));
 
     // Note end (piano audio stop; the callback turns the key light off)
     transport.schedule(this.untilWaitPause((time: number) => {
@@ -741,7 +752,7 @@ export class PlayerAudioService implements OnDestroy {
         this.guide.noteOff(note.midi, guideHand, this.contextToPerformanceMs(time));
       }
       callbacks.onNoteEnd(time, note, this.assess.getExpectation());
-    }), scheduleEndTime - shift);
+    }), this.onTick(scheduleEndTime, ticksEarlier));
   }
 
   // --- sound, by mixer bus (audio-mixer.service.ts) ------------------------------------------------------------
