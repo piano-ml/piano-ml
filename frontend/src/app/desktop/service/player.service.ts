@@ -19,6 +19,8 @@ import { LiveStatus, NoteTiming, PlayerAssessService } from './player-assess.ser
 import { CursorService } from './cursor.service';
 import { PracticeSessionRecorder } from './practice-session-recorder.service';
 import { PlayGuideService } from './play-guide.service';
+import { handModeOfNote, isListening } from '../model/hand-mode';
+import type { CarriedEarlyKey } from './player-assess.service';
 
 
 
@@ -73,6 +75,8 @@ export class PlayerService implements OnDestroy {
   private pendingBadNotes = new Map<GraphicalNote, number>();
   /** The notehead of each score note of the pass, found under the cursor when the note became due. */
   private scoreNotes = new Map<Note, GraphicalNote>();
+  /** The hand of each notehead played this pass ('lh' or 'rh'): wrong keys are marked on the hands the student plays. */
+  private scoreNoteHands = new Map<GraphicalNote, string>();
   private badMessageTimer?: ReturnType<typeof setTimeout>;
   /** Wait mode: wrong notes waiting for their verdict, and that verdict (see judgeLater()). */
   private readonly pendingJudgements = new Map<number, () => void>();
@@ -312,6 +316,7 @@ export class PlayerService implements OnDestroy {
     this.state.beat.set(null);
     this.pendingBadNotes.clear(); // the new pass collects its own
     this.scoreNotes.clear();
+    this.scoreNoteHands.clear();
     this.recorder.takeEnded(false);
     this.assess.reset();
     this.recorder.takeStarted(playConfigurations);
@@ -378,12 +383,17 @@ export class PlayerService implements OnDestroy {
 
       // The take reached the end of its range; recorded before reset() clears the assessment
       this.assess.endTimed();
+      // In a loop, a key played early after the last onset is the first onset of the next pass, as through a repeat
+      const carried = this.playConfiguration.isLoop ? this.carryEarlyKeys() : null;
       this.judgePendingNow();
       this.revealBadNotes();
       this.recorder.takeEnded(true);
       this.reset(this.playConfiguration);
       if (this.playConfiguration.isLoop) {
-        this.play(this.playConfiguration);
+        this.play(this.playConfiguration); // resets the assessment at once, before its first await
+        if (carried) {
+          this.restoreEarlyKeys(carried);
+        }
       }
       this.lastMidiEventTime = -1;
     });
@@ -499,6 +509,26 @@ export class PlayerService implements OnDestroy {
     this.pendingJudgements.clear();
   }
 
+  /** A loop pass ends: the keys played early that no onset took yet leave it, with their judgements (#488). */
+  private carryEarlyKeys(): { keys: CarriedEarlyKey[]; judges: Map<number, () => void> } {
+    const keys = this.assess.carryEarlyKeys();
+    const judges = new Map<number, () => void>();
+    for (const { token } of keys) {
+      const judge = this.pendingJudgements.get(token);
+      this.pendingJudgements.delete(token);
+      if (judge) {
+        judges.set(token, judge);
+      }
+    }
+    return { keys, judges };
+  }
+
+  /** The next pass of the loop started: the keys carried may be its first onset. */
+  private restoreEarlyKeys({ keys, judges }: { keys: CarriedEarlyKey[]; judges: Map<number, () => void> }) {
+    this.assess.restoreEarlyKeys(keys);
+    judges.forEach((judge, token) => this.pendingJudgements.set(token, judge));
+  }
+
   /**
    * A wrong note, in both modes: BAD and the count at once, the note on the score only when the pass ends (see
    * revealBadNotes()), not to distract while playing. The on-screen keyboard never lights the keys the user plays,
@@ -514,11 +544,16 @@ export class PlayerService implements OnDestroy {
     this.state.wrongNotes.update((count) => count + 1);
   }
 
-  /** The score note under the cursor closest to `pitch`, and how far from it the key was (half tones). */
+  /**
+   * The score note under the cursor closest to `pitch`, of a hand the student plays, and how far from it the key
+   * was (half tones). The other hand's notes are left alone: waiting for the right hand, a key was marked on a
+   * left-hand note under the cursor (the cursor follows the other hand between the awaited onsets). None when no
+   * note of such a hand is under the cursor: the key is still counted wrong.
+   */
   private findBadNote(pitch: number): { note: GraphicalNote; delta: number } | undefined {
     const cursor = this.cursorService.cursor;
     if (!cursor) return undefined;
-    const osmdNotes = cursor.GNotesUnderCursor() as GraphicalNote[];
+    const osmdNotes = (cursor.GNotesUnderCursor() as GraphicalNote[]).filter((note) => this.isStudentNote(note));
     let firstSourceNote: any;
     let closest: GraphicalNote | undefined;
     let closestDiff = Number.POSITIVE_INFINITY;
@@ -544,12 +579,20 @@ export class PlayerService implements OnDestroy {
     return { note: closest, delta: closest.sourceNote.halfTone - pitch + 12 };
   }
 
-  /** The notehead under the cursor that sounds `note`, for timings() when the pass ends. */
-  private rememberScoreNote(note: Note) {
+  /** Whether the student plays the hand of `note` (any hand while listening: the student may play along). */
+  private isStudentNote(note: GraphicalNote): boolean {
+    if (isListening(this.playConfiguration)) return true;
+    const hand = this.scoreNoteHands.get(note);
+    return hand !== undefined && handModeOfNote(this.playConfiguration, hand) !== 'app';
+  }
+
+  /** The notehead under the cursor that sounds `note` of `hand`, for timings() and findBadNote(). */
+  private rememberScoreNote(note: Note, hand: string) {
     const graphical = (this.cursorService.cursor?.GNotesUnderCursor() as GraphicalNote[] | undefined)
       ?.find((g) => g.sourceNote?.halfTone === note.midi - 12);
     if (graphical) {
       this.scoreNotes.set(note, graphical);
+      this.scoreNoteHands.set(graphical, hand);
     }
   }
 
@@ -613,7 +656,7 @@ export class PlayerService implements OnDestroy {
         this.lightExpectedNotesOnKeyboard(liveStatus!);
       }
       this.cursorMayBeAdvance(note);
-      this.rememberScoreNote(note);
+      this.rememberScoreNote(note, hand);
       this.keyboard.lightNoteOnKeyboard(hand, note);
     }, time);
   }
