@@ -374,7 +374,7 @@ export class PlayerAudioService implements OnDestroy {
     const transport = this.transport();
 
     transport.schedule(this.untilWaitPause((time: number) => this.accompanimentNoteOn(channel, note.midi, note.velocity, time)), noteStart + offset);
-    transport.schedule(this.untilWaitPause((time: number) => this.noteOff(channel, note.midi, time)), noteStart + noteDuration + offset);
+    transport.schedule(this.untilWaitPause((time: number) => this.noteOff(channel, note.midi, time)), noteStart + noteDuration + offset - this.waitShift());
   }
 
   /**
@@ -552,17 +552,35 @@ export class PlayerAudioService implements OnDestroy {
    * ignored, and fire again on resume. Tone rounds the tick it resumes on, and may fire the paused tick again:
    * each event runs once at most (see untilWaitPause()), or the note just played would be expected again. The
    * pause is 3/4 of a tick after `time`, so that the metronome (which repeats) rarely clicks twice.
-   * The sounds before the note stop on it; those of its tick (accompaniment, the other hand, the click) sound and
-   * hold until the student plays it: their note-offs come after the pause.
+   * The awaited note decides one tick before its own (see waitShift()): the pause falls before the sounds of its
+   * tick (accompaniment, the other hand, the click), which wait for the student and sound with the key, as in
+   * Synthesia (#488). The sounds before the note stop on it; those ending on its tick ended a tick earlier.
    */
   pauseForWait(time: number): void {
     if (this.waitPauseAt !== Infinity) {
       return; // another note of the same onset
     }
     const transport = this.transport();
-    this.waitPauseAt = time + 0.75 * 60 / (transport.bpm.value * transport.PPQ);
+    this.waitPauseAt = time + 0.75 * this.tickSeconds();
     this.allSoundOff(Math.max(this.audioContext?.currentTime ?? 0, time - 0.001));
     transport.pause(this.waitPauseAt);
+  }
+
+  /** One transport tick, in seconds. */
+  private tickSeconds(): number {
+    const transport = this.transport();
+    return 60 / (transport.bpm.value * transport.PPQ);
+  }
+
+  /**
+   * Wait mode: how much earlier the awaited onsets and every note-off are scheduled, one tick (about 1 ms, not
+   * heard). The pause for an awaited note is then decided, and falls, before anything of its tick sounds: the other
+   * hand, the accompaniment and the click of that onset wait for the key (#488), and the notes ending on it have
+   * stopped, on the MIDI output and the play guide too. 0 when no hand is awaited.
+   */
+  private waitShift(): number {
+    const config = this.state.playConfiguration;
+    return config?.waitForLeftHand || config?.waitForRightHand ? this.tickSeconds() : 0;
   }
 
   /**
@@ -686,6 +704,8 @@ export class PlayerAudioService implements OnDestroy {
     // the clicks, with the other hand and the accompaniment in step
     const scheduleStartTime = noteTimeStart + offset;
     const scheduleEndTime = noteTimeEnd + offset;
+    // Wait mode: the awaited onset and the note-off a tick early, before the sounds of their tick (see waitShift())
+    const shift = this.waitShift();
 
     // Play-along: the notes of a hand played along are assessed by their due time. While listening (the app plays
     // both hands), a student who plays along anyway is assessed the same way, on every playable note.
@@ -710,7 +730,7 @@ export class PlayerAudioService implements OnDestroy {
         ? this.assess.learnExpectation(scheduleStartTime, scheduleEndTime, note, hand)
         : this.assess.getExpectation();
       callbacks.onNoteStart(time, note, liveStatus);
-    }), scheduleStartTime);
+    }), isHandAwaited ? scheduleStartTime - shift : scheduleStartTime);
 
     // Note end (piano audio stop; the callback turns the key light off)
     transport.schedule(this.untilWaitPause((time: number) => {
@@ -721,7 +741,7 @@ export class PlayerAudioService implements OnDestroy {
         this.guide.noteOff(note.midi, guideHand, this.contextToPerformanceMs(time));
       }
       callbacks.onNoteEnd(time, note, this.assess.getExpectation());
-    }), scheduleEndTime);
+    }), scheduleEndTime - shift);
   }
 
   // --- sound, by mixer bus (audio-mixer.service.ts) ------------------------------------------------------------
