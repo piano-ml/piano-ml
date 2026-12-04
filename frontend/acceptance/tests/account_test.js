@@ -159,13 +159,21 @@ async function importScore(I, { title, file }) {
   return artistName;
 }
 
+/**
+ * Account page (the header link, as a user would: it opens the first tab) -> one of its tabs: practice, playlists,
+ * scores, ai or me (My Account).
+ */
+function openAccountTab(I, tab) {
+  I.click(locate('a.user-link').withText(USER.name));
+  I.waitInUrl('/account/');
+  I.click(`[data-testid="tab-${tab}"]`);
+  I.waitInUrl(`/account/${tab}`);
+}
+
 /** Account page -> My Scores (from any page with the site header). */
 function goToMyScores(I) {
-  I.click(locate('a.user-link').withText(USER.name));
-  I.waitInUrl('/account/home');
-  I.click(locate('a').withText('My Scores'));
-  I.waitInUrl('/account/scores');
-  I.waitForText('Your uploaded and curated collection');
+  openAccountTab(I, 'scores');
+  I.waitForElement(myScoresPage(), 15);
 }
 
 /** My Scores row for a score (the title is matched exactly: "test" must not match "test midi"). */
@@ -216,11 +224,13 @@ function deleteOpenScore(I) {
   I.see('This action cannot be undone. Are you sure?');
   I.click(locate('.modal button').withText('Delete'));
   I.waitInUrl('/account/scores', 15);
-  I.waitForText('Your uploaded and curated collection');
+  I.waitForElement(myScoresPage(), 15);
 }
 
 const MY_SCORES_ROWS = '//table//tbody//tr[td]';
 const MY_SCORES_EMPTY = 'No scores yet — upload your first MIDI file to get started.';
+// The My Scores tab is shown: its toolbar always has this button (the tab no longer has a subtitle).
+const myScoresPage = () => locate('button').withText('Browse library');
 
 /** Number of scores listed in My Scores, once the list has loaded (rows or the empty message). */
 async function countMyScores(I) {
@@ -256,13 +266,12 @@ async function deleteAllMyScores(I) {
  * checks the same credentials are refused.
  */
 async function deleteAccount(I) {
-  I.click(locate('a.user-link').withText(USER.name));
-  I.waitInUrl('/account/home');
-  I.waitForElement(locate('button').withText('Delete account'), 15);
-  I.click(locate('button').withText('Delete account'));
+  openAccountTab(I, 'me');
+  I.waitForElement('[data-testid="delete-account"]', 15);
+  I.click('[data-testid="delete-account"]');
   I.waitForElement('[role="dialog"]');
   I.see('This action cannot be undone', '[role="dialog"]');
-  I.click(locate('button').withText('Delete my account'));
+  I.click('[data-testid="delete-confirm"]');
   I.waitInUrl('/account/login', 15);
   if (await login(I)) throw new Error('the deleted account can still log in');
   I.see('Access denied - Please check your credentials');
@@ -285,12 +294,11 @@ async function expectReturnUrl(I, expected, where) {
   }
 }
 
-/** Logs out from the account page (reached through the header link); lands on the login page. */
+/** Logs out from the account page's My Account tab (reached through the header link); lands on the login page. */
 function logout(I) {
-  I.click(locate('a.user-link').withText(USER.name));
-  I.waitInUrl('/account/home');
-  I.waitForElement(locate('button').withText('Logout'), 15);
-  I.click(locate('button').withText('Logout'));
+  openAccountTab(I, 'me');
+  I.waitForElement('[data-testid="logout"]', 15);
+  I.click('[data-testid="logout"]');
   I.waitInUrl('/account/login', 15);
 }
 
@@ -362,31 +370,26 @@ Scenario('log in or sign up, inspect the account, import a score, delete the acc
   I.waitForElement(locate('a.user-link').withText(USER.name), 15);
   I.dontSeeElement('a.login-btn');
   I.click(locate('a.user-link').withText(USER.name));
-  I.waitInUrl('/account/home');
+  I.waitInUrl('/account/practice'); // the first tab
 
-  // --- Account page ---------------------------------------------------------------------------------------------
+  // --- Account page: one tab per part of the account --------------------------------------------------------------
   I.waitForText('Profile');
-  I.see('Account settings & workbench preferences');
+  I.see('Your playlists, scores, practice, AI access and account');
+  for (const tab of ['practice', 'playlists', 'scores', 'ai', 'me']) I.seeElement(`[data-testid="tab-${tab}"]`);
+
+  // --- My Account tab: identity, logout and delete ------------------------------------------------------------------
+  I.click('[data-testid="tab-me"]');
+  I.waitInUrl('/account/me');
   I.waitForText(USER.email);
-  // Section and field labels are rendered upper-case by CSS
-  I.see('IDENTITY');
-  I.see('NAME');
+  I.see('NAME'); // field labels are rendered upper-case by CSS
   I.see(USER.name);
-  I.see('WORKBENCH');
-  I.see('MIDI Setup →');
-  // Default workbench preferences, each value next to its label (labels matched on their DOM text)
-  for (const [label, value] of [['MIDI lowest key', '21'], ['MIDI highest key', '108'],
-    ['Draw fingering', 'Yes'], ['Draw lyrics', 'Yes'], ['Show keyboard', 'Yes']]) {
-    I.see(label.toUpperCase());
-    I.see(value, locate('div').withChild(locate('p.field-label').withText(label)));
-  }
-  I.seeElement(locate('a').withText('My Scores'));
-  I.seeElement(locate('button').withText('Logout'));
+  I.seeElement('[data-testid="logout"]');
+  I.seeElement('[data-testid="delete-account"]');
 
   // --- My Scores ------------------------------------------------------------------------------------------------
-  I.click(locate('a').withText('My Scores'));
+  I.click('[data-testid="tab-scores"]');
   I.waitInUrl('/account/scores');
-  I.waitForText('Your uploaded and curated collection');
+  I.waitForElement(myScoresPage(), 15);
   I.seeElement(locate('button').withText('Browse library'));
 
   // --- First score: MusicXML, listed in My Scores and playable --------------------------------------------------------

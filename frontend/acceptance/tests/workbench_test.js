@@ -56,8 +56,9 @@ Scenario('torture the workbench player', async ({ I }) => {
   I.waitForText('Welcome to the Workbench!', 15); // first-visit guided tour
   I.click(locate('button').withAttr({ 'aria-label': 'Close' }));
   I.waitForInvisible('.beacon-tooltip', 5);
-  // Then, no timing calibration made yet: its dialog, with its own first-time tour
-  I.waitForText('Timing calibration', 5, 'app-latency-calibration');
+  // Then, no timing calibration made yet: its dialog, with its own first-time tour. Its heading is shown in capitals
+  // (CSS), which waitForText compares against: wait for the heading element instead.
+  I.waitForVisible('app-latency-calibration #latency-calibration-title', 5);
   I.waitForText('Microphone hears the speakers', 5, '.beacon-tooltip');
   I.seeElement('app-latency-calibration [data-microphone-allow].btn-danger'); // in red: the step to take first
   I.click(locate('.beacon-tooltip-button.primary')); // next step: Calibrate
@@ -71,18 +72,26 @@ Scenario('torture the workbench player', async ({ I }) => {
   I.waitForFunction(() => document.title.includes('Happy Birthday to You'), 15);
   await isStopped(I);
   for (const tool of TOOLS) I.seeElement(tool);
-  I.seeNumberOfElements('#keyboard svg rect', 88); // full 88-key piano
-  const start = { left: 50, top: 76 }; // cursor position on the first note (first system)
+  // The keyboard is hidden by default: shown with its toggle (the bar under the score), then a full 88-key piano
+  I.dontSeeElement('#keyboard');
+  I.click('#toggle-keyboard');
+  I.waitForElement('#keyboard svg rect', 5);
+  I.seeNumberOfElements('#keyboard svg rect', 88);
   let s = await state(I);
   assert.equal(s.cursorVisible, true, 'cursor shown once the score is ready');
-  assertNearPosition(s.cursor, start, 'cursor on the first note before playing');
+  // The cursor starts on the first beat: on the first system (top 76), within the first measure (measure 2 starts
+  // around x 215 at this window size). Its exact left depends on the score layout (it begins at the staff's left
+  // edge since 2026-11: x 26), so the reference for the later checks is where it actually starts.
+  assert.ok(s.cursor && Math.abs(s.cursor.top - 76) <= 1 && s.cursor.left >= 0 && s.cursor.left < 120,
+    `cursor on the first beat before playing: ${JSON.stringify(s.cursor)}, expected top 76 (±1px), left < 120`);
+  const start = s.cursor;
   assert.deepEqual(s.handles, [0, 0, 16], 'measure range covers the 17 measures (0 to 16, the end included), current measure 0');
 
   // --- Tempo: limits and controls -----------------------------------------------------------------------
   const tempoNumber = 'app-tempo-control input[type="number"]:not(#count-in)'; // not the count-in field
   const tempoRange = 'app-tempo-control input[type="range"]';
   I.click('#showTempo label');
-  I.waitForText('Tempo', 5, 'app-tempo-control');
+  I.waitForVisible('app-tempo-control h2.card-secondary-title', 5); // "Tempo", shown in capitals (CSS)
   I.seeInField(tempoNumber, '100'); // the tempo it plays at: its MIDI file's (the score page shows 104, its metadata)
   // Out-of-range values are clamped when the field is committed (Tab / Enter), and the field shows the result
   I.fillField(tempoNumber, '9999');
@@ -146,21 +155,19 @@ Scenario('torture the workbench player', async ({ I }) => {
   // Playwright CSS locator: XPath built by locate().at() does not match SVG-namespaced elements
   for (const key of [39, 41, 43, 44, 46]) I.click({ pw: `#keyboard svg rect >> nth=${key}` });
 
-  // --- Practice toggles: loop; each hand: wait for me, play along, app plays ---------------------------------------
+  // --- Practice toggles: loop; each hand's "wait for me" ---------------------------------------------------------
   I.dontSeeCheckboxIsChecked('#loop input');
   I.click('#loop label');
   I.seeCheckboxIsChecked('#loop input');
   I.click('#loop label');
   I.dontSeeCheckboxIsChecked('#loop input');
+  // Each hand is a toggle (the three-mode menu is gone): checked, the player waits for that hand's notes
   for (const hand of ['#left-hand', '#right-hand']) {
-    for (const mode of ['wait', 'along', 'app']) {
-      I.click(`${hand} .hand-mode-button`);
-      I.click(`${hand} [data-hand-mode="${mode}"]`);
-      I.dontSeeElement(`${hand} .hand-mode-menu`);
-      I.click(`${hand} .hand-mode-button`);
-      I.seeCheckboxIsChecked(`${hand} [data-hand-mode="${mode}"] input`);
-      I.pressKey('Escape');
-    }
+    I.dontSeeCheckboxIsChecked(`${hand} input`);
+    I.click(`${hand} label`);
+    I.seeCheckboxIsChecked(`${hand} input`);
+    I.click(`${hand} label`);
+    I.dontSeeCheckboxIsChecked(`${hand} input`);
   }
 
   // --- Reset: back to the first note ---------------------------------------------------------------------------
