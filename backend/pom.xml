@@ -32,7 +32,7 @@
 		<spring-cloud-aws.version>4.2.2</spring-cloud-aws.version>
 		<spring-cloud.version>2023.0.0</spring-cloud.version>
 		<!-- mcp must be the SDK version mcp-spring-webmvc is built against (see its POM) -->
-		<mcp-spring-webmvc.version>2.0.2</mcp-spring-webmvc.version>
+		<mcp-spring-webmvc.version>2.1.0</mcp-spring-webmvc.version>
 		<mcp-sdk.version>2.1.0</mcp-sdk.version>
 	</properties>
 	<dependencyManagement>
@@ -121,7 +121,7 @@
 		<dependency>
 			<groupId>com.auth0</groupId>
 			<artifactId>java-jwt</artifactId>
-			<version>4.5.2</version>
+			<version>4.6.2</version>
 		</dependency>
 		<dependency>
 			<groupId>org.mapstruct</groupId>
@@ -242,7 +242,7 @@
 			<plugin>
 				<groupId>org.openapitools</groupId>
 				<artifactId>openapi-generator-maven-plugin</artifactId>
-				<version>7.27.0</version>
+				<version>7.28.0</version>
 				<executions>
 					<execution>
 						<goals>
