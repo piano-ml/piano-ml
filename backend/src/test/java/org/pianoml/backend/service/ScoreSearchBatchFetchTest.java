@@ -1,8 +1,6 @@
 package org.pianoml.backend.service;
 
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.pianoml.backend.config.LibraryCache;
@@ -16,21 +14,41 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A list of scores loads their genres, authors and owners in batches (hibernate.default_batch_fetch_size), not one
  * select each: a library list of 100 scores made 200+ round trips to the database.
+ * Only the statements of the test's own thread are counted: scheduled jobs (BridgeCommandPump.cleanup runs as
+ * soon as the context starts) query the same database at the same time, and made the count flaky.
  */
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector="
+  + "org.pianoml.backend.service.ScoreSearchBatchFetchTest$TestThreadStatements")
 class ScoreSearchBatchFetchTest {
+
+  /** Counts the SQL statements Hibernate prepares on the thread being watched. */
+  public static class TestThreadStatements implements StatementInspector {
+    static volatile Thread watched;
+    static final AtomicInteger count = new AtomicInteger();
+
+    static void watch() {
+      count.set(0);
+      watched = Thread.currentThread();
+    }
+
+    @Override
+    public String inspect(String sql) {
+      if (Thread.currentThread() == watched) count.incrementAndGet();
+      return sql;
+    }
+  }
 
   private static final int SCORES = 6;
 
   @Autowired private ScoreService scoreService;
   @Autowired private UserRepository userRepository;
-  @Autowired private EntityManagerFactory emf;
   @Autowired private LibraryCache libraryCache;
   @Autowired private JdbcTemplate jdbc;
 
@@ -66,15 +84,15 @@ class ScoreSearchBatchFetchTest {
       scores.add(score);
     }
     libraryCache.clear();
-    Statistics statistics = emf.unwrap(SessionFactory.class).getStatistics();
-    statistics.clear();
+    TestThreadStatements.watch();
 
     List<ScoreApiInfo> found = scoreService.searchScores(keyword, null, null, null, null, null, null, null, null, null, null, null, 0, 100, null, null, null);
+    TestThreadStatements.watched = null;
 
     assertThat(found).hasSize(SCORES);
     assertThat(found).allSatisfy(score -> assertThat(score.getAuthor()).startsWith(keyword));
     // The search, then one select for the genres, one for the authors, one for the owners (was 1 + 3 x 6)
-    assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(4);
+    assertThat(TestThreadStatements.count.get()).isLessThanOrEqualTo(4);
   }
 
   private User newUser() {
