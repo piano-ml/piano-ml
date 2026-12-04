@@ -1301,10 +1301,11 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
           decoder: (i: string | number) => Math.round(Number(i) - 1)
         }),
       },
+      // Always there, shown by the CSS only while a handle is held (.noUi-active): no updateOptions() mid-drag
       tooltips: [
-        false,
-        false,
-        false
+        true,
+        true,
+        true
       ],
       step: 1,
       format: {
@@ -1317,17 +1318,6 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
     // in emerald: the fills between the handles (connect) and their marks and numbers, marked on every update
     // (playback moves the current handle; updateOptions() rebuilds the pips)
     this.slider.on('update', (values: (string | number)[]) => this.markMeasures(values));
-
-    this.slider.on('start', (values: (string | number)[]) => {
-      const tooltips = [
-        true,
-        true,
-        true
-      ];
-      this.slider.updateOptions({
-        tooltips: tooltips,
-      });
-    });
 
     this.slider.on('end', (values: (string | number)[]) => {
       // The handles show 1-based measures and the end handle is the last measure played (inclusive),
@@ -1355,8 +1345,6 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
       this.playConfiguration.currentStave = current;
       this.playConfiguration.scoreRange[1] = last + 1;
       this.playerService.resetLight(this.playConfiguration);
-      // Hides the tooltips the 'start' handler showed for the drag
-      this.slider.updateOptions({ tooltips: [false, false, false] });
       this.updateSlider();
       this.writeUrlState();
     });

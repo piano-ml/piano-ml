@@ -270,7 +270,15 @@ app-workbench ::-webkit-scrollbar {
   outline-offset: 2px;
 }
 
+/* The start and the end of the range above the current measure where their grab areas overlap: noUiSlider stacks
+   the current one on top near either end (inline z-index), so a finger on the end bar moved the current measure */
+#measure-range .noUi-origin:has(> .noUi-handle[data-handle="1"]) {
+  z-index: 2 !important;
+}
+
+/* The measures, only while a handle is held */
 #measure-range .noUi-tooltip {
+  display: none;
   padding: 1px 6px;
   font-size: 11px;
   border-radius: 4px;
@@ -278,6 +286,60 @@ app-workbench ::-webkit-scrollbar {
   background: #2a2a2a;
   color: white;
   bottom: -180%;
+}
+
+#measure-range:has(.noUi-active) .noUi-tooltip {
+  display: block;
+}
+
+/* A touch screen (#487): grips a finger can find, wider bars with a grip line, a grab area of about 48 px that
+   reaches down over the measure numbers rather than up into the toolbar, the measures shown above the finger */
+@media (any-pointer: coarse) {
+  #measure-range.noUi-horizontal .noUi-handle {
+    width: 12px;
+    height: 28px;
+    top: -12px;
+    right: -6px;
+    border-radius: 4px;
+  }
+
+  #measure-range .noUi-handle::before {
+    display: block;
+    content: '';
+    position: absolute;
+    top: 7px;
+    bottom: 7px;
+    left: 50%;
+    width: 2px;
+    height: auto;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--color-neutral-600);
+  }
+
+  #measure-range .noUi-handle::after {
+    inset: -8px -18px -22px;
+  }
+
+  #measure-range.noUi-horizontal .noUi-handle[data-handle="1"] {
+    width: 6px;
+    height: 20px;
+    top: -8px;
+    right: -3px;
+  }
+
+  #measure-range .noUi-handle[data-handle="1"]::before {
+    display: none;
+  }
+
+  #measure-range .noUi-handle[data-handle="1"]::after {
+    inset: -8px -12px -16px;
+  }
+
+  #measure-range .noUi-tooltip {
+    bottom: calc(100% + 6px);
+    font-size: 13px;
+  }
 }
 
 #measure-range .noUi-pips-horizontal {

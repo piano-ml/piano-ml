@@ -195,10 +195,11 @@
     }
 
 
-    <!-- Handle: centered icon at the bottom of the bar, below the measure numbers hanging under the slider, to toggle it -->
-    <div class="absolute inset-x-0 z-50 px-4 pt-7">
+    <!-- Handle: centered icon at the bottom of the bar, below the measure numbers hanging under the slider, to toggle it.
+         Its top padding lies over the slider's handles: it lets their grab area have the touches (#487) -->
+    <div class="absolute inset-x-0 z-50 px-4 pt-7 pointer-events-none">
       <button (click)="fnToggleToolBar()" [attr.aria-pressed]="!toggleToolbar" i18n-title="@@workbench.toggleToolbar" title="Toggle the top bar"
-        class="text-black p-1 rounded w-full flex items-center justify-center">
+        class="text-black p-1 rounded w-full flex items-center justify-center pointer-events-auto">
         <ng-icon name="bootstrapGripHorizontal" />
       </button>
     </div>
