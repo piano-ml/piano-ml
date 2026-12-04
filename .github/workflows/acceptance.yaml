@@ -147,6 +147,7 @@ jobs:
         working-directory: ./frontend/acceptance
         env:
           BASE_URL: ${{ env.STAGING_URL }}
+          ACCEPTANCE_API: ${{ env.STAGING_API_URL }}
         run: npx codeceptjs run --steps
 
       - name: Upload screenshots and traces
