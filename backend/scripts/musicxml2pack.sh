@@ -56,15 +56,17 @@ python ./scripts/extract_fingering.py "$FROOT.musicxml" || echo "set extract fin
 echo "Cleaning input"
 python ./scripts/set_metadata.py "$FROOT.musicxml" "$TITLE" "$COMPOSER" > /dev/null 2>&1
 
-echo "Extracting metadata"
-python ./scripts/get_metadata.py "$FROOT.musicxml" > /dev/null 2>&1
-
-echo "Generating MusicXML"
-musescore3 -o $FROOT.pdf $FROOT.musicxml > /dev/null 2>&1
-
+# The MIDI comes before the metadata: get_metadata.py grades the score from $FROOT.midi (the difficulty model reads
+# MIDI), and leaves the grade empty when that file is missing.
 echo "Generating Midi"
 musescore3 -o $FROOT.mid $FROOT.musicxml > /dev/null 2>&1
 mv $FROOT.mid $FROOT.midi
+
+echo "Extracting metadata"
+python ./scripts/get_metadata.py "$FROOT.musicxml" > /dev/null 2>&1
+
+echo "Generating PDF"
+musescore3 -o $FROOT.pdf $FROOT.musicxml > /dev/null 2>&1
 
 echo "Building archive"
 zip -j "$FROOT.zip" "$FROOT.pdf" "$FROOT.midi" "$FROOT.musicxml" "$FROOT.fingering.json" "metadata.json"
