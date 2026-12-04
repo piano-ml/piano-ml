@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM debian:12-slim
 
 # Avoid prompts from apt
@@ -90,11 +91,13 @@ RUN git clone --depth=1 https://github.com/piano-ml/autoharmonizer.git && \
     pip install --no-cache-dir -r requirements.txt && \
     rm -rf /home/appuser/autoharmonizer/.git
 
-# Copy the backend jar file into the container
-COPY --chown=appuser:appuser target/backend.jar /home/appuser/target/backend.jar
-
-# Copy scripts folder into the container
-COPY --chown=appuser:appuser scripts/ /home/appuser/scripts/
+# The jar and the scripts, the only layers that change from one build to the next.
+# --link builds them on their own instead of on top of the previous layers: with the registry cache, BuildKit no
+# longer downloads and unpacks the whole cached image (several GB) just to add them. Numeric owner (1000 is appuser,
+# created above): --link cannot read /etc/passwd from the layers below. Nothing after them runs a command, so the
+# image is the same as with a plain COPY (same files, owners and parent directories).
+COPY --link --chown=1000:1000 target/backend.jar /home/appuser/target/backend.jar
+COPY --link --chown=1000:1000 scripts/ /home/appuser/scripts/
 
 # Expose the application port
 EXPOSE 8080

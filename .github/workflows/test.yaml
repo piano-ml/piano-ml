@@ -28,9 +28,14 @@ jobs:
   backend:
     runs-on: ubuntu-26.04
     outputs:
-      artifact-name: backend-jar-${{ github.sha }}
+      artifact-name: backend-jar-${{ steps.tree.outputs.tree }}
     steps:
     - uses: actions/checkout@v7
+    # Artifacts are named after the tested source tree (on a pull request: the PR merged into its base). A push
+    # whose commit has the same tree reuses them instead of testing again (build.yaml, job source).
+    - name: Tree hash
+      id: tree
+      run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
     - name: Set up JDK 25
       uses: actions/setup-java@v6
       with:
@@ -52,22 +57,25 @@ jobs:
     - name: Upload coverage summary
       uses: actions/upload-artifact@v7
       with:
-        name: coverage-backend-${{ github.sha }}
+        name: coverage-backend-${{ steps.tree.outputs.tree }}
         path: backend/target/site/jacoco/jacoco.xml
-        retention-days: 1
+        retention-days: 7
     - name: Upload JAR artifact
       uses: actions/upload-artifact@v7
       with:
-        name: backend-jar-${{ github.sha }}
+        name: backend-jar-${{ steps.tree.outputs.tree }}
         path: backend/target/backend.jar
-        retention-days: 1
+        retention-days: 7
 
   frontend:
     runs-on: ubuntu-26.04
     outputs:
-      artifact-name: frontend-dist-${{ github.sha }}
+      artifact-name: frontend-dist-${{ steps.tree.outputs.tree }}
     steps:
     - uses: actions/checkout@v7
+    - name: Tree hash
+      id: tree
+      run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
@@ -135,15 +143,15 @@ jobs:
     - name: Upload coverage summary
       uses: actions/upload-artifact@v7
       with:
-        name: coverage-frontend-${{ github.sha }}
+        name: coverage-frontend-${{ steps.tree.outputs.tree }}
         path: frontend/coverage/piano-ml/coverage-summary.json
-        retention-days: 1
+        retention-days: 7
     - name: Upload dist artifact
       uses: actions/upload-artifact@v7
       with:
-        name: frontend-dist-${{ github.sha }}
+        name: frontend-dist-${{ steps.tree.outputs.tree }}
         path: frontend/dist/
-        retention-days: 1
+        retention-days: 7
 
   summary:
     name: Tests passed

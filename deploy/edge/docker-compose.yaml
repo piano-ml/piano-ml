@@ -22,6 +22,8 @@ services:
       - ./data/caddy-config:/config
       # Sitemaps built every night by the sitemap role (/opt/pianoml/sitemaps/<env>), served when present.
       - ../sitemaps:/srv/sitemaps:ro
+      # Image digests each environment runs (role autodeploy), served at /.well-known/pianoml-deployed.json.
+      - ../status:/srv/status:ro
     networks:
       - edge
 
