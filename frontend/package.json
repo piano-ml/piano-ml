@@ -51,7 +51,7 @@
     "@types/marked": "^5.0.2",
     "@types/webmidi": "^3.0.1",
     "@types/wnumb": "^1.2.3",
-    "autoprefixer": "^10.7.0",
+    "autoprefixer": "^10.7.1",
     "axios": "^1.7.2",
     "compression": "^1.8.2",
     "express": "^4.22.3",
