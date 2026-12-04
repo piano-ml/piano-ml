@@ -44,6 +44,16 @@ export function readCountInBars(): number {
 /** The colors of the notes played late or missed, on the score when the pass ends (red: wrong notes). */
 const TIMING_COLORS: Record<NoteTiming, string> = { late: '#D4A000', missed: '#9CA3AF' };
 
+/** The last of `events` (sorted by ticks) at or before `ticks`, the first one when none is: the one in force then. */
+function lastEventAt<T extends { ticks: number }>(events: T[], ticks: number): T {
+  let found = events[0];
+  for (const event of events) {
+    if (event.ticks > ticks) break;
+    found = event;
+  }
+  return found;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -317,12 +327,15 @@ export class PlayerService implements OnDestroy {
     this.playConfiguration.maxPerformanceStaveCount = this.cursorService.maxMidiMeasure;
     this.state.invalidateTimeFactorCache(); // Invalidate cache when playConfiguration changes
 
-    let offset = this.audio.startCountIn(
+    // In the meter and the tempo of the first bar played, not those of the score's first bar (a pickup in 1/4
+    // counted 1/4 bars in, #489)
+    const header = this.playConfiguration.midi!.header;
+    const rangeStartTicks = this.ticksAtMeasure(this.firstMeasureIndex(), header);
+    const offset = this.audio.startCountIn(
       this.playConfiguration.countInBars ?? COUNT_IN_BARS,
-      this.playConfiguration.midi!.header.timeSignatures[0],
-      this.playConfiguration.midi!.header.tempos[0].bpm * this.playConfiguration.tempoFactor
+      lastEventAt(header.timeSignatures, rangeStartTicks),
+      lastEventAt(header.tempos, rangeStartTicks).bpm * this.playConfiguration.tempoFactor
     );
-    midiEndTime = midiEndTime + offset;
     // The previous pass's wrong notes stay on the score during the count-in, and go when the playing starts again,
     // with the count-in indicator
     if (offset > 0) {
@@ -333,7 +346,9 @@ export class PlayerService implements OnDestroy {
     } else {
       this.unHighlightBadNote();
     }
-    // Delegate accompaniment scheduling to the audio service
+    // The notes are cut at the end of the range, in the score's time: with the count-in added, the notes of the
+    // count-in's length after it were played too, the next bar's first one awaited before a loop went back (#489).
+    // Only the end of the pass comes after the count-in.
     this.audio.scheduleAccompanimentTracks(
       this.playConfiguration.accompaniment!,
       midiStartTime,
@@ -353,7 +368,7 @@ export class PlayerService implements OnDestroy {
     this.assess.beginTimed(this.audio.getTransportSeconds());
 
     // Delegate end scheduling
-    this.audio.scheduleEnd(midiEndTime - midiStartTime, () => {
+    this.audio.scheduleEnd(midiEndTime - midiStartTime + offset, () => {
       this.message.set('END');
       setTimeout(() => {
         this.message.set('');
@@ -664,21 +679,28 @@ export class PlayerService implements OnDestroy {
   }
 
 
-  private calculateStartTime() {
-    const startTime = (this.calculateStartTimeInMsForMeasure(
-      this.playConfiguration.scoreRange[0] - 1,
-      this.playConfiguration.midi!.header
-    ) * this.state.getTimeFactor());
-    return startTime;
+  /** The 0-based index of the first bar played: scoreRange[0] is 1-based, 0 also meaning the first bar. */
+  private firstMeasureIndex(): number {
+    return Math.max(this.playConfiguration.scoreRange[0] - 1, 0);
   }
 
+  private calculateStartTime() {
+    return this.secondsAtMeasure(this.firstMeasureIndex());
+  }
 
+  /**
+   * As many bars as the range has, from its first one, each in its own meter. They were counted from the score's
+   * first bar: with a pickup in 1/4, a loop on a 3/4 bar lasted one beat (#489).
+   */
   private calculateEndTime() {
-    const endTime = this.calculateStartTimeInMsForMeasure(
-      this.playConfiguration.scoreRange[1] - this.playConfiguration.scoreRange[0],
-      this.playConfiguration.midi!.header
-    ) * this.state.getTimeFactor();
-    return endTime + this.calculateStartTime();
+    const [start, end] = this.playConfiguration.scoreRange;
+    return this.secondsAtMeasure(this.firstMeasureIndex() + end - start);
+  }
+
+  /** Where the bar of 0-based index `measure` starts, in seconds (timeFactor applied). */
+  private secondsAtMeasure(measure: number): number {
+    const header = this.playConfiguration.midi!.header;
+    return header.ticksToSeconds(this.ticksAtMeasure(measure, header)) * this.state.getTimeFactor();
   }
 
   /**
@@ -705,7 +727,8 @@ export class PlayerService implements OnDestroy {
   }
 
 
-  private calculateStartTimeInMsForMeasure(start: number, midiHeader: Midi.Header): number {
+  /** Where the bar of 0-based index `start` starts, in ticks: the bars before it, each in its own meter. */
+  private ticksAtMeasure(start: number, midiHeader: Midi.Header): number {
     let timeSig: TimeSignatureEvent | undefined = midiHeader.timeSignatures[0];
     let timeSigIndex = 0;
     let elapsedTicks = 0;
@@ -725,7 +748,7 @@ export class PlayerService implements OnDestroy {
       const ts = reducedFraction(timeSig?.timeSignature[0] || 4, timeSig?.timeSignature[1] || 4)
       elapsedTicks += getStaveDurationTick(ts, midiHeader.ppq);
     }
-    return midiHeader.ticksToSeconds(elapsedTicks);
+    return elapsedTicks;
   }
 
   ngOnDestroy(): void {

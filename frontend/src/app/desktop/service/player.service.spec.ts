@@ -177,10 +177,10 @@ describe('PlayerService', () => {
       expect(audio.start).toHaveBeenCalled();
       expect(audio.startCountIn).toHaveBeenCalledWith(COUNT_IN_BARS, cfg.midi!.header.timeSignatures[0], 120);
       expect(handTracks.map(({ hand, start, end, offset, timeFactor }) => ({ hand, start, end, offset, timeFactor }))).toEqual([
-        { hand: 'rh', start: 0, end: 6 + 2, offset: 2, timeFactor: 1 }, // 3 bars of 2 s, plus the count-in
-        { hand: 'lh', start: 0, end: 6 + 2, offset: 2, timeFactor: 1 },
+        { hand: 'rh', start: 0, end: 6, offset: 2, timeFactor: 1 }, // 3 bars of 2 s: the notes are cut there
+        { hand: 'lh', start: 0, end: 6, offset: 2, timeFactor: 1 },
       ]);
-      expect(audio.scheduleEnd).toHaveBeenCalledWith(8, expect.any(Function));
+      expect(audio.scheduleEnd).toHaveBeenCalledWith(6 + 2, expect.any(Function)); // the pass ends after the count-in
     });
 
     it('starts the transport only once everything is scheduled', async () => {
@@ -198,7 +198,8 @@ describe('PlayerService', () => {
       const cfg = load();
       cfg.scoreRange = [2, 3];
       await player.play(cfg);
-      expect(handTracks[0]).toMatchObject({ start: 2, end: 2 + 2 + 2 }); // from bar 2, one bar, plus the count-in
+      expect(handTracks[0]).toMatchObject({ start: 2, end: 2 + 2 }); // from bar 2, one bar
+      expect(audio.scheduleEnd).toHaveBeenCalledWith(2 + 2, expect.any(Function)); // one bar, after the count-in
     });
 
     it('plays to the end of a MIDI longer than the score: its repeats are expanded in the file', async () => {
@@ -208,7 +209,7 @@ describe('PlayerService', () => {
       const cfg = load();
       cfg.scoreRange = [1, 3]; // the whole notated score
       await player.play(cfg);
-      expect(handTracks[0]).toMatchObject({ start: 0, end: 6 + 2 }); // the MIDI content decides: 3 bars, plus the count-in
+      expect(handTracks[0]).toMatchObject({ start: 0, end: 6 }); // the MIDI content decides: 3 bars
       expect(audio.scheduleEnd).toHaveBeenCalledWith(8, expect.any(Function));
     });
 
@@ -217,8 +218,45 @@ describe('PlayerService', () => {
       const cfg = load();
       cfg.scoreRange = [1, 2]; // bar 1 only: its end is notated, the last bar of the MIDI must not be played
       await player.play(cfg);
-      expect(handTracks[0]).toMatchObject({ start: 0, end: 2 + 2 });
-      expect(audio.scheduleEnd).toHaveBeenCalledWith(4, expect.any(Function));
+      expect(handTracks[0]).toMatchObject({ start: 0, end: 2 });
+      expect(audio.scheduleEnd).toHaveBeenCalledWith(2 + 2, expect.any(Function));
+    });
+
+    describe('a range after a change of meter (#489)', () => {
+      /** The fixture with a pickup: a 1/4 bar, then 3/4 bars (120 BPM: 0.5 s a beat). */
+      function loadWithPickup() {
+        const cfg = load();
+        const header = cfg.midi!.header;
+        header.timeSignatures = [
+          { ticks: 0, timeSignature: [1, 4] },
+          { ticks: header.ppq, timeSignature: [3, 4] },
+        ];
+        return cfg;
+      }
+
+      it('ends after as many bars as it has, in their own meter, not in that of the first bar', async () => {
+        const cfg = loadWithPickup();
+        cfg.scoreRange = [2, 3]; // bar 2 only, a 3/4 bar after the 1/4 pickup
+        await player.play(cfg);
+        expect(handTracks[0]).toMatchObject({ start: 0.5, end: 0.5 + 1.5 });
+        expect(audio.scheduleEnd).toHaveBeenCalledWith(1.5 + 2, expect.any(Function));
+      });
+
+      it('counts in in the meter of its first bar', async () => {
+        const cfg = loadWithPickup();
+        cfg.scoreRange = [2, 4];
+        await player.play(cfg);
+        expect(audio.startCountIn).toHaveBeenCalledWith(COUNT_IN_BARS, expect.objectContaining({ timeSignature: [3, 4] }), 120);
+      });
+
+      it('from the first bar, counts in in its meter and plays as many bars', async () => {
+        cursor.osmdMeasureCount = 3; // a range stopping before the end of the score: its notated boundary decides
+        const cfg = loadWithPickup();
+        cfg.scoreRange = [0, 2]; // 0 also means the first bar: the pickup and bar 2
+        await player.play(cfg);
+        expect(audio.startCountIn).toHaveBeenCalledWith(COUNT_IN_BARS, expect.objectContaining({ timeSignature: [1, 4] }), 120);
+        expect(handTracks[0]).toMatchObject({ start: 0, end: 0.5 + 1.5 });
+      });
     });
 
     it('counts in the bars chosen in the metronome dialog, 2 by default', async () => {
@@ -236,7 +274,7 @@ describe('PlayerService', () => {
       cfg.tempoFactor = 2; // set after loading, as the workbench does (loading resets it to the score's tempo)
       await player.play(cfg);
       expect(audio.startCountIn).toHaveBeenCalledWith(COUNT_IN_BARS, expect.anything(), 240);
-      expect(handTracks[0]).toMatchObject({ end: 3 + 2, timeFactor: 0.5 }); // twice as fast: 3 s
+      expect(handTracks[0]).toMatchObject({ end: 3, timeFactor: 0.5 }); // twice as fast: 3 s
     });
 
     it('at the end, says END, rewinds, and starts again when looping', async () => {
