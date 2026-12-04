@@ -121,6 +121,34 @@ describe('PlayerAssessService', () => {
         expect(assess.snapshot().wrong).toBe(0);
       });
 
+      it('in a loop, a key no onset took leaves the pass, and the first onset of the next one may take it', () => {
+        assess.learnExpectation(1, 2, note(60), 'rh');
+        assess.getNewActual(0, played(60));
+        const { badToken } = assess.getNewActual(0, played(60))!; // after the last onset: the next pass's first
+        expect(assess.snapshot().wrong).toBe(1);
+        const carried = assess.carryEarlyKeys();
+        expect(carried).toEqual([{ midi: 60, token: badToken, measure: undefined }]);
+        expect(assess.snapshot().wrong).toBe(0); // not wrong in the pass that ends
+        assess.reset();
+        assess.restoreEarlyKeys(carried);
+        expect(assess.learnExpectation(1, 2, note(60), 'rh').shouldPause).toBe(false); // played already
+        expect(told).toEqual([[badToken, true]]);
+        expect(assess.snapshot().wrong).toBe(0);
+      });
+
+      it('a key carried to the next pass is wrong when its first onset comes without it', () => {
+        const { badToken } = assess.getNewActual(0, played(62))!;
+        const carried = assess.carryEarlyKeys();
+        assess.reset();
+        assess.restoreEarlyKeys(carried);
+        expect(assess.snapshot().wrong).toBe(1); // wrong in the new pass until an onset takes it
+        assess.learnExpectation(1, 2, note(60), 'rh');
+        assess.getNewActual(0, played(60));
+        expect(told).toEqual([]);
+        assess.learnExpectation(2, 3, note(62, 480), 'rh'); // only the first onset could have taken it
+        expect(told).toEqual([[badToken, false]]);
+      });
+
       it('a key is wrong once EARLY_ONSETS onsets came without its pitch', () => {
         const { badToken } = assess.getNewActual(0, played(70))!;
         [60, 62, 64].forEach((midi, i) => {
