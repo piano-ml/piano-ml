@@ -187,7 +187,10 @@ const scoreRow = (title, artistName) => ({
  */
 async function checkPlayable(I, title) {
   I.click(locate('button').withText('Practice'));
-  I.waitInUrl('/work/');
+  // The URL changes once the workbench's code is loaded, which can take long from a CI runner far from the site
+  // (2026-12-04, GitHub runner -> staging in Paris: 12.8 s for one chunk; the soundfont, prefetched when the pointer
+  // reaches the button, competes for the bandwidth): more than the default 15 s.
+  I.waitInUrl('/work/', 60);
   I.waitForElement('#osmdSvgPage1', 30); // sheet music rendered
   await closeTourIfShown(I);
   await closeCalibrationIfShown(I);
