@@ -44,6 +44,8 @@ public class WorkloadProcessingService {
 
   private final LibraryCache libraryCache;
 
+  private final ScoreReadyNotifier scoreReadyNotifier;
+
   private final S3Client s3Client;
 
   @Value("${aws.s3.bucket-name:'no-bucket'}")
@@ -148,6 +150,7 @@ public class WorkloadProcessingService {
       workload.setStatus(Workload.WorkloadStatus.COMPLETED);
       workloadRepository.save(workload);
       log.info("Successfully saved workload {} and score {}", workload.getId(), score.getId());
+      scoreReadyNotifier.scoreReady(score);
     } catch (Exception e) {
       log.error("Error processing OMR PDF for workload {}: {}", workload.getId(), e.getMessage(), e);
       workload.setErrorMessage(e.getMessage());

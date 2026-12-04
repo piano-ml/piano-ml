@@ -55,6 +55,7 @@ class WorkloadProcessingServiceTest {
   private PackService packService;
   private ScoreService scoreService;
   private S3Client s3Client;
+  private ScoreReadyNotifier scoreReadyNotifier;
   private WorkloadProcessingService processing;
   private Score score;
 
@@ -65,7 +66,9 @@ class WorkloadProcessingServiceTest {
     packService = mock(PackService.class);
     scoreService = mock(ScoreService.class);
     s3Client = mock(S3Client.class);
-    processing = new WorkloadProcessingService(workloadRepository, scoreRepository, packService, scoreService, mock(LibraryCache.class), s3Client);
+    scoreReadyNotifier = mock(ScoreReadyNotifier.class);
+    processing = new WorkloadProcessingService(workloadRepository, scoreRepository, packService, scoreService,
+      mock(LibraryCache.class), scoreReadyNotifier, s3Client);
     ReflectionTestUtils.setField(processing, "bucketName", "test-bucket");
 
     User owner = new User();
@@ -134,11 +137,12 @@ class WorkloadProcessingServiceTest {
     assertThat(dto.getValue().getMakeFingerings()).isFalse(); // the user's choice, kept in the workload
 
     verify(s3Client).putObject(eq(PutObjectRequest.builder().bucket("test-bucket").key(key()).build()), any(RequestBody.class));
-    InOrder order = inOrder(workloadRepository, scoreRepository, scoreService);
+    InOrder order = inOrder(workloadRepository, scoreRepository, scoreService, scoreReadyNotifier);
     order.verify(workloadRepository).saveAndFlush(workload); // RUNNING first
     order.verify(scoreRepository).save(score);
     order.verify(scoreService).infosFromMetadata(score);
     order.verify(workloadRepository).save(workload);
+    order.verify(scoreReadyNotifier).scoreReady(score); // the owner is told once all is saved
     assertThat(workload.getStatus()).isEqualTo(Workload.WorkloadStatus.COMPLETED);
     assertThat(score.getHasFiles()).isTrue();
     assertThat(score.getUploadedAt()).isNotNull();
@@ -204,6 +208,7 @@ class WorkloadProcessingServiceTest {
     assertThat(workload.getErrorMessage()).contains("pdf2pack.sh");
     verify(s3Client, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
     verify(scoreRepository, never()).save(any());
+    verify(scoreReadyNotifier, never()).scoreReady(any());
   }
 
   @Test

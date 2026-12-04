@@ -3,14 +3,7 @@ package org.pianoml.backend.mail;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.Properties;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The password reset email, in the account's language: texts from {@code mail/password-reset.<code>.properties}
@@ -19,14 +12,12 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class PasswordResetMail {
 
-  static final String FALLBACK = "en";
-
-  private final Map<String, Properties> texts = new ConcurrentHashMap<>();
+  static final MailTexts TEXTS = new MailTexts("password-reset");
 
   public record Message(String subject, String html, String text) {}
 
   public Message render(String locale, String name, String link) {
-    Properties t = texts(locale);
+    Properties t = TEXTS.get(locale);
     String greeting = t.getProperty("greeting").replace("{name}", name);
     String text = String.join("\n",
       greeting, "",
@@ -55,21 +46,5 @@ public class PasswordResetMail {
         HtmlUtils.htmlEscape(t.getProperty("link_hint")), href, href,
         HtmlUtils.htmlEscape(t.getProperty("expiry")), HtmlUtils.htmlEscape(t.getProperty("ignore")));
     return new Message(t.getProperty("subject"), html, text);
-  }
-
-  private Properties texts(String locale) {
-    Properties t = texts.computeIfAbsent(locale, PasswordResetMail::load);
-    return t.isEmpty() ? texts.computeIfAbsent(FALLBACK, PasswordResetMail::load) : t;
-  }
-
-  /** The texts of a language; empty when it has no file. */
-  static Properties load(String locale) {
-    Properties properties = new Properties();
-    try (InputStream in = PasswordResetMail.class.getResourceAsStream("/mail/password-reset." + locale + ".properties")) {
-      if (in != null) properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
-    }
-    return properties;
   }
 }
