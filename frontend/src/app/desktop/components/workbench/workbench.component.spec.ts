@@ -322,6 +322,43 @@ describe('WorkbenchComponent', () => {
       expect([component.isPlaying, component.toggleToolbar]).toEqual([false, true]);
     });
 
+    describe('the summary of a pass', () => {
+      const take = (completed: boolean, notesHit = 8) => ({ measureStart: 1, measureEnd: 2, completed, hands: 'both' as const,
+        tempoFactor: 1, notesExpected: 10, notesHit, notesWrong: 0, onsets: 5, waits: 0 });
+      const summary = () => (component as unknown as { takeSummary: () => { take: { notesHit: number } } | null }).takeSummary();
+      let recorder: PracticeSessionRecorder;
+
+      beforeEach(async () => {
+        await openScore();
+        recorder = TestBed.inject(PracticeSessionRecorder);
+      });
+
+      it('shows when a pass reaches the end of the range', () => {
+        recorder.lastTake.set(take(true));
+        render();
+        expect(summary()?.take.notesHit).toBe(8);
+      });
+
+      it('in a loop, waits for the loop to stop and shows its last pass (#489)', () => {
+        component.playConfiguration.isLoop = true;
+        recorder.lastTake.set(take(true, 6));
+        render();
+        recorder.lastTake.set(take(true, 7));
+        render();
+        expect(summary()).toBeNull(); // nothing between the passes
+        recorder.lastTake.set(take(false, 2)); // stopped during the next pass
+        render();
+        expect(summary()?.take.notesHit).toBe(7);
+      });
+
+      it('stopped before a pass of the loop ended, shows nothing', () => {
+        component.playConfiguration.isLoop = true;
+        recorder.lastTake.set(take(false, 2));
+        render();
+        expect(summary()).toBeNull();
+      });
+    });
+
     describe('while the sounds load', () => {
       const playPause = () => el().querySelector('#play-pause') as HTMLElement;
 
