@@ -19,11 +19,11 @@ import { PlayerStateService } from './player-state.service';
  * played, so tests can check what would sound when, then run the callbacks in time order.
  */
 function captureSchedule() {
-  const events: { time: number; fn: (time: number) => void; kind: string }[] = [];
+  const events: { time: number; fn: (time: number) => void; kind: string; raw?: unknown }[] = [];
   const transport = Tone.getTransport();
   const draw = Tone.getDraw();
   const record = (kind: string) => (fn: (time: number) => void, time: unknown) => {
-    events.push({ time: Number(time), fn, kind });
+    events.push({ time: transportSeconds(time), fn, kind, raw: time });
     return events.length;
   };
   vi.spyOn(transport, 'schedule').mockImplementation(record('schedule') as never);
@@ -46,6 +46,13 @@ function captureSchedule() {
 
 /** One transport tick in seconds, at Tone's default 120 BPM and 192 PPQ: the wait-mode shift (#488). */
 const TICK = 60 / (120 * 192);
+const round9 = (seconds: number) => Math.round(seconds * 1e9) / 1e9;
+/** A transport time in seconds: a number, or whole ticks ("1975i", as the service schedules its notes). */
+function transportSeconds(time: unknown): number {
+  return typeof time === 'string' && time.endsWith('i') ? round9(Number(time.slice(0, -1)) * TICK) : Number(time);
+}
+/** `seconds`, one tick earlier: the wait-mode awaited onsets and note-offs. */
+const early = (seconds: number) => round9(seconds - TICK);
 const note = (overrides: Partial<Note>) => ({ midi: 60, time: 1, duration: 0.5, velocity: 1, ticks: 480, ...overrides }) as Note;
 const track = (notes: Note[], channel = 0, instrument = 0) => ({ notes, channel, instrument: { number: instrument } }) as unknown as Midi.Track;
 
@@ -157,13 +164,13 @@ describe('PlayerAudioService', () => {
       const cb = callbacks();
       audio.scheduleHandNote('rh', note({ time: 1, duration: 0.5 }), 0, 1, 2, cb);
       // shifted by the count-in, like everything else (and a tick early, see 'the other hand waits for the key')
-      expect(new Set(schedule.times())).toEqual(new Set([3 - TICK, 3.5 - TICK]));
+      expect(new Set(schedule.times())).toEqual(new Set([early(3), early(3.5)]));
       schedule.runAll();
       expect(synth.noteOn).not.toHaveBeenCalled();
       expect(midi.pressOutput).not.toHaveBeenCalled();
       // the expectation keeps the note's due time
       expect(assess.learnExpectation).toHaveBeenCalledWith(3, 3.5, expect.objectContaining({ midi: 60 }), 'rh');
-      expect(cb.onNoteStart).toHaveBeenCalledWith(3 - TICK, expect.anything(), { shouldPause: true });
+      expect(cb.onNoteStart).toHaveBeenCalledWith(early(3), expect.anything(), { shouldPause: true });
     });
 
     it('learns a wait-mode expectation in the transport callback: Tone.Draw cannot drop it', () => {
@@ -174,16 +181,16 @@ describe('PlayerAudioService', () => {
       expect(schedule.times()).toHaveLength(2);
       schedule.runAll();
       expect(assess.learnExpectation).toHaveBeenCalledOnce();
-      expect(cb.onNoteStart).toHaveBeenCalledWith(3 - TICK, expect.anything(), { shouldPause: true });
+      expect(cb.onNoteStart).toHaveBeenCalledWith(early(3), expect.anything(), { shouldPause: true });
     });
 
     it('keeps the awaited hand in step with the hand the app plays, its onset deciding a tick before', () => {
       state.playConfiguration.waitForRightHand = true;
       audio.scheduleHandNote('rh', note({ time: 1, duration: 0.5 }), 0, 1, 2, callbacks()); // awaited
-      expect(schedule.times()).toEqual([3 - TICK, 3.5 - TICK]);
+      expect(schedule.times()).toEqual([early(3), early(3.5)]);
       schedule = captureSchedule();
       audio.scheduleHandNote('lh', note({ time: 1, duration: 0.5 }), 0, 1, 2, callbacks()); // played by the app
-      expect(schedule.times()).toEqual([3, 3.5 - TICK]);
+      expect(schedule.times()).toEqual([3, early(3.5)]);
     });
 
     describe('the other hand waits for the key (#488)', () => {
@@ -243,8 +250,19 @@ describe('PlayerAudioService', () => {
         });
         runUntilPause(pause);
         expect(midi.releaseOutput).toHaveBeenCalledWith(48, expect.any(Number));
-        expect(synth.noteOff).toHaveBeenCalledWith(0, 48, { time: 1 - TICK });
-        expect(synth.noteOff).toHaveBeenCalledWith(3, 52, { time: 1 - TICK });
+        expect(synth.noteOff).toHaveBeenCalledWith(0, 48, { time: early(1) });
+        expect(synth.noteOff).toHaveBeenCalledWith(3, 52, { time: early(1) });
+      });
+
+      it('schedules on whole ticks, the awaited onset on the tick before the other hand: an onset inside a tick too', () => {
+        // Diabelli op. 151 no. 1, bar 2 after a two-bar count-in at 70 BPM: 5.142857 s, tick 1974.86. Tone stores an
+        // event on the tick below and calls it back with the rest: a pause 3/4 of a tick after such an awaited note
+        // fell after the other hand's tick, which was then lost on resume.
+        audio.scheduleHandNote('lh', note({ time: 36 / 7, midi: 48 }), 0, 1, 0, callbacks());
+        audio.scheduleHandNote('rh', note({ time: 36 / 7, midi: 72 }), 0, 1, 0, callbacks());
+        const [lhStart, , rhStart] = schedule.events.map((e) => e.raw);
+        expect([lhStart, rhStart]).toEqual(['1975i', '1974i']);
+        expect(schedule.events.every((e) => /^\d+i$/.test(String(e.raw)))).toBe(true);
       });
 
       it('leaves every event on its tick when no hand is awaited', () => {
