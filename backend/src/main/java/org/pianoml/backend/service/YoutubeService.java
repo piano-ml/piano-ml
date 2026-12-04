@@ -105,7 +105,8 @@ public class YoutubeService {
                     .collect(Collectors.toList());
 
         } catch (IOException e) {
-            log.info("YouTube API call failed: {}", e.getMessage());
+            // The message holds the request URL, API key included: keep the key out of the logs
+            log.info("YouTube API call failed: {}", String.valueOf(e.getMessage()).replace(apiKey, "***"));
             throw new YoutubeApiException("Failed to query YouTube API", e);
         }
     }
