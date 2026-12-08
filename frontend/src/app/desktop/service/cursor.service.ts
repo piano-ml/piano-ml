@@ -53,6 +53,10 @@ export class CursorService implements OnDestroy {
     private midiTicksNoteMap: Map<number, MidiNote[]> = new Map();   // ticks => MidiNote[]    
     private osmdCursorIdxToMeasureMap: Map<number, number> = new Map();
     private osmdMeasureSequence: number[] = [];
+    /** The length of each measure pass, in whole notes (OSMD's measure duration). */
+    private passLengths: number[] = [];
+    /** Where each measure pass starts in the MIDI, in ticks, plus where the last one ends (see rangeTicks()). */
+    private passStartTicks: number[] = [];
     public maxMidiMeasure = 0;
 
 
@@ -84,6 +88,8 @@ export class CursorService implements OnDestroy {
         this.osmdCursorIdxToMeasureMap.clear();
         this.midiTicksToOsmdCursorIndex.clear();
         this.osmdMeasureSequence = [];
+        this.passLengths = [];
+        this.passStartTicks = [];
         this.sortedMidiTicks = [];
 
         this.cursor = undefined;
@@ -103,6 +109,7 @@ export class CursorService implements OnDestroy {
         this.lastYield = performance.now();
 
         this.buildMidiTicksNoteMap(midi)
+        const ppq = midi.header.ppq;
         midi = null as any; // free memory
         await this.maybeYieldToUi();
 
@@ -115,12 +122,13 @@ export class CursorService implements OnDestroy {
         await this.maybeYieldToUi();
 
         this.linkMidiTicksToCursorIndex(steps);
+        this.passStartTicks = this.findPassStartTicks(steps, ppq);
         this.cursor.CursorOptions.color = CURSOR_GOOD_COLOR;
         this.feedbackSignal.set(null);
 
         this.midiTicksNoteMap.clear();
         // Kept: midiTicksToOsmdCursorIndex (followed by nextNote), osmdCursorIdxToMeasureMap (reset(start), the
-        // measure slider) and osmdMeasureSequence (measureSequence)
+        // measure slider), osmdMeasureSequence (measureSequence) and passStartTicks (rangeTicks())
     }
 
 
@@ -198,6 +206,7 @@ export class CursorService implements OnDestroy {
         const maxSteps = 1_000_000;
         const osmdArray: OsmdArrayElement[] = [];
         const measureSequence: number[] = [];
+        const passLengths: number[] = [];
         let step = 0;
         let midiMeasure = -1;
         let previousMeasure = -1;
@@ -217,6 +226,7 @@ export class CursorService implements OnDestroy {
             if (newPass) {
                 midiMeasure++;
                 measureSequence.push(measure);
+                passLengths.push(iterator.CurrentMeasure.Duration.RealValue);
             }
             previousMeasure = measure;
             previousInMeasure = inMeasure;
@@ -231,6 +241,8 @@ export class CursorService implements OnDestroy {
                 osmdArray.push({
                     osmdMeasure: measure,
                     osmdIndex: step,
+                    pass: midiMeasure,
+                    inMeasure,
                     isSkipable: struckNotes.length === 0,
                     osmdPitches: struckNotes
                         .map(n => n.Pitch?.getHalfTone())
@@ -253,8 +265,46 @@ export class CursorService implements OnDestroy {
         this.osmdMeasureCount = maxMeasure + 1;
         this.maxMidiMeasure = Math.max(0, midiMeasure);
         this.osmdMeasureSequence = measureSequence;
+        this.passLengths = passLengths;
         this.feedback(feedbackMessage, 100);
         return osmdArray;
+    }
+
+    /**
+     * Where each measure pass starts in the MIDI (ticks), and where the last one ends: from the first onset mapped
+     * onto it, less its place in the measure. The MIDI plays the repeats out and splits some bars (a pickup, an
+     * ending), so its bars cannot be counted; its onsets mapped onto the score say where each pass is. A pass with
+     * no onset mapped (a measure of rests) follows the one before it, by its length.
+     */
+    private findPassStartTicks(steps: OsmdArrayElement[], ppq: number): number[] {
+        const wholeNote = 4 * ppq;
+        const starts: number[] = new Array(this.passLengths.length + 1).fill(NaN);
+        for (const step of steps) {
+            if (step.midiTicks !== null && Number.isNaN(starts[step.pass])) {
+                starts[step.pass] = step.midiTicks - Math.round(step.inMeasure * wholeNote);
+            }
+        }
+        for (let pass = 0; pass < starts.length; pass++) {
+            if (Number.isNaN(starts[pass])) {
+                starts[pass] = pass === 0 ? 0 : starts[pass - 1] + Math.round(this.passLengths[pass - 1] * wholeNote);
+            }
+        }
+        return starts;
+    }
+
+    /**
+     * The MIDI ticks of the written measures `first` to `last` (0-based, inclusive): from the first pass of `first`
+     * to the end of the next pass of `last`, the repeats in between taken as played (#536: the measures were counted
+     * as MIDI bars, a range after a repeat played measures before it). Null before a score is set up, or when
+     * `first` is never played.
+     */
+    rangeTicks(first: number, last: number): { start: number; end: number } | null {
+        const sequence = this.osmdMeasureSequence;
+        const from = sequence.indexOf(first);
+        if (from < 0 || this.passStartTicks.length !== sequence.length + 1) return null;
+        const through = sequence.indexOf(last, from);
+        const to = through < 0 ? Math.min(sequence.length - 1, from + Math.max(0, last - first)) : through;
+        return { start: this.passStartTicks[from], end: this.passStartTicks[to + 1] };
     }
 
 
