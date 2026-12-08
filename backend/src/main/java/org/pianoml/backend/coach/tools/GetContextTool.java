@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 
-/** Tool 1, get_context: who the student is, what this connection may do, their level, connected tabs. */
+/** Tool 1, get_context: who the student is, what this connection may do, their level and last sessions, connected tabs. */
 @Component
 public class GetContextTool implements CoachToolHandler {
 
@@ -53,13 +53,15 @@ public class GetContextTool implements CoachToolHandler {
     data.put("grant", grant);
 
     data.put("serverTime", CoachRows.iso(OffsetDateTime.now(clock)));
-    List<PracticeSession> latest = practice.recent(user, 1, null, null);
+    List<PracticeSession> latest = practice.recent(user, GetPracticeSessionsTool.DEFAULT_LIMIT, null, null);
     data.put("timeZone", latest.isEmpty() ? null : latest.get(0).getTimeZone());
     if (principal.hasScope("practice:read")) {
       PracticeLevel level = practice.summary(user, null).getLevel();
       Map<String, Object> levelMap = new LinkedHashMap<>();
       levelMap.put("highestGradeMastered", level == null ? null : level.getHighestGradeMastered());
       data.put("level", levelMap);
+      // The opening of every coaching conversation, in this first call: no get_practice_sessions round trip
+      data.put("recentSessions", latest.stream().map(practice::toApiInfo).map(rows::sessionBrief).toList());
     }
     if (principal.hasScope("player:control")) {
       data.put("player", Map.of("connectedTabs", bridge.connectedTabs(user.getId())));

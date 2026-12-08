@@ -247,6 +247,9 @@ class CoachMcpPracticeToolsTest {
     assertThat(context.path("grant").path("expiresAt").asText()).isNotBlank();
     assertThat(context.path("timeZone").asText()).isEqualTo("Europe/Paris");
     assertThat(context.has("level")).isTrue();
+    // The last sessions come with it, as get_practice_sessions gives them by default: no second call to open
+    assertThat(context.path("recentSessions")).isEqualTo(data("get_practice_sessions", Map.of()).path("sessions"));
+    assertThat(context.path("recentSessions")).hasSize(3);
     assertThat(context.path("player").path("connectedTabs").asInt()).isZero();
     assertThat(context.path("connectUrl").asText()).isEqualTo("https://pianoml.org/coach/connect");
     assertThat(context.toString()).doesNotContain(student.getEmail());
@@ -257,6 +260,7 @@ class CoachMcpPracticeToolsTest {
     String libraryOnly = token(student, List.of("scores:read"));
     JsonNode context = mcp.data(libraryOnly, "get_context", Map.of());
     assertThat(context.has("level")).isFalse();
+    assertThat(context.has("recentSessions")).isFalse();
     assertThat(context.has("player")).isFalse();
 
     JsonNode refused = mcp.call(libraryOnly, "get_practice_summary", Map.of());
