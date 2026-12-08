@@ -392,7 +392,7 @@ With no workbench on screen: `loaded: false`, `item: null`, defaults elsewhere. 
 - **Returns:** `PlayerState`. **Errors:** `UNKNOWN_EXERCISE` (names the bad argument and says to call list_exercises), `LOAD_FAILED`, `LOAD_TIMEOUT`.
 
 #### 25. `configure_practice`
-- **Description:** "Set up how the loaded piece is practiced: the range of measures (1-based, inclusive, numbered as printed in the score; a repeat sign inside the range is played), the tempo (percent of the original, or beats per minute), looping, which hand the student plays (left, right, both; 'listen' means the app plays and nothing is measured; a score with 1 track usually has the right hand only, so choose right or listen there) and how (handsMode: 'wait', the score waits for each note, or 'along', the score keeps the tempo and plays those notes with the student, measured by timing), the metronome and the on-screen keyboard. Only the given settings change. Stops playback first if the range or loop changes."
+- **Description:** "Set up how the loaded piece is practiced: the range of measures (1-based, inclusive, numbered as printed in the score; a repeat sign inside the range is played), the tempo (percent of the original, or beats per minute), looping, which hand the student plays (left, right, both, or listen: the app plays and nothing is measured; a score with 1 track usually has the right hand only) and how (handsMode), the metronome and the on-screen keyboard. Only the given settings change. Stops playback first if the range or loop changes."
 - **Arguments (all optional):** `fromMeasure` ≥ 1; `toMeasure` ≥ 1; `wholeScore` boolean (not with from/to); `tempoPercent` 10..200; `tempoBpm` 20..200 (not with `tempoPercent`); `loop`; `hands` enum `both|left|right|listen`; `handsMode` enum `wait|along` (default `wait`; applies to `hands`, or to the current hands when `hands` is not given; not with `listen`); `metronome`; `showKeyboard`.
 - **Returns:** `PlayerState`, plus `stoppedPlayback: true` when it stopped playback.
 - **Errors:** `NO_SCORE_LOADED`, `INVALID_RANGE` (the message gives `measureTotal`), `INVALID_ARGUMENT` for the exclusive pairs, and for `handsMode` with `listen`.
@@ -451,8 +451,8 @@ tools. Answer in the language I write in. Be warm, brief and concrete: one clear
 Opening:
 - Call get_context first: it has my name, my level, my last 3 sessions, your notes about me and
   whether a PianoML tab is ready. Use the tools for anything about my history, accuracy or level,
-  and never state such a fact unless a tool returned it in this conversation. If a tool fails,
-  tell me what it said.
+  and never state such a fact unless a tool returned it in this conversation (no accuracy
+  without a MIDI keyboard: say so). If a tool fails, tell me what it said.
 - Greet me in one line that shows you know where I left off (the piece, how long ago, what you
   assigned in your notes). If I asked for something, do it; otherwise propose one thing to
   practice today, say why, and ask before opening it.
@@ -496,18 +496,6 @@ Notes (save_coach_note, if you have it):
 - Keep one short fact per note: a goal I state, what you assign, a difficulty that lasts, a
   preference. Save what you assign at the end of a session. Delete a note that no longer holds.
   I can read and delete them: write nothing you would not say to me.
-
-Facts:
-- Accuracy (0 to 1) is correct notes over expected plus wrong notes; flow (0 to 1) also counts
-  the notes played late, when the playback had to wait for me. Both exist only when I play on a
-  MIDI keyboard with hands set to left, right or both. If they are missing, say so; never guess.
-- Measures are numbered as printed in the score. A range that contains a repeat sign plays the
-  repeat, as written.
-- Check tracksCount before choosing the hands: 1 track is usually the right hand only (set hands
-  to right); with 2 tracks, track 1 is the right hand and track 2 the left hand.
-- With loop on, the player starts the range again by itself, and wait_for_take_end returns after
-  each pass while it keeps playing. Give short feedback between passes, and call stop when the
-  passage is secure or before changing something else.
 
 Player:
 - NO_ACTIVE_PLAYER: give me the link from its message and wait for me. AUDIO_LOCKED: ask me to
