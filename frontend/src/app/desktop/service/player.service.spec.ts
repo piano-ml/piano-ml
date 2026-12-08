@@ -287,7 +287,7 @@ describe('PlayerService', () => {
       vi.advanceTimersByTime(100);
       expect(player.message()).toBe('');
       expect(player.lastMidiEventTime).toBe(-1);
-      expect(play).toHaveBeenCalledWith(cfg);
+      expect(play).toHaveBeenCalledWith(cfg, true); // a loop pass: the marks stay for the count-in
       vi.useRealTimers();
     });
 
@@ -551,6 +551,42 @@ describe('PlayerService', () => {
         player.pause();
         expect(red(rendered.host)).toBeGreaterThan(0);
         await player.play(cfg);
+        expect(red(rendered.host)).toBe(0);
+      });
+
+      it('on Play, the last take goes at once, count-in or not: its marks, its wrong notes count, the BAD message', async () => {
+        const cfg = load({ isLoop: true });
+        const rendered = await renderScore(SIMPLE_SCORE);
+        dispose = rendered.dispose;
+        await player.setOsmd(rendered.osmd);
+        vi.spyOn(audio, 'schedule').mockImplementation(() => undefined); // the end of the count-in never comes
+        await player.play(cfg);
+        rendered.osmd.cursor.reset();
+        vi.spyOn(audio, 'isPlaying').mockReturnValue(true);
+        vi.spyOn(assess, 'playTimed').mockReturnValue({ bad: true });
+        noteListener!(down(73));
+        player.pause();
+        expect([red(rendered.host) > 0, player.wrongNotes(), player.message()]).toEqual([true, 1, 'BAD']);
+        await player.play(cfg);
+        expect([red(rendered.host), player.wrongNotes(), player.message()]).toEqual([0, 0, '']);
+      });
+
+      it('in a loop, the first note clears the last pass marks when the end of the count-in is held back', async () => {
+        const cfg = load({ isLoop: true });
+        const rendered = await renderScore(SIMPLE_SCORE);
+        dispose = rendered.dispose;
+        await player.setOsmd(rendered.osmd);
+        vi.spyOn(audio, 'schedule').mockImplementation(() => undefined); // held back by a wait for the first note
+        await player.play(cfg);
+        rendered.osmd.cursor.reset();
+        vi.spyOn(audio, 'isPlaying').mockReturnValue(true);
+        vi.spyOn(assess, 'playTimed').mockReturnValue({ bad: true });
+        noteListener!(down(73));
+        onEnd!(); // the pass ends: its marks shown, and the loop goes back
+        await Promise.resolve();
+        expect(red(rendered.host)).toBeGreaterThan(0); // during the count-in
+        const nextPass = handTracks.filter(({ hand }) => hand === 'rh').at(-1)!;
+        nextPass.callbacks.onNoteStart(0, cfg.midi!.tracks[0].notes[0], status());
         expect(red(rendered.host)).toBe(0);
       });
 

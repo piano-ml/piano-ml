@@ -1190,6 +1190,9 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
     if (!this.soundsReady()) return;
     this.toggleToolbar = this.isSmallScreen() ? false : true;
     this.isPlaying = true;
+    // A new take: the last one's score goes (a loop keeps its passes' for when it is stopped, see onTakeEnded())
+    this.loopSummary = null;
+    this.showTakeSummary(null);
 
     this.setSliderState(false);
     // Count a play when it starts from the first bar. scoreRange[0] is 1-based, with 0 (the default before the
