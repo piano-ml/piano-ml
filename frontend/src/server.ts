@@ -55,7 +55,7 @@ export function app(): express.Express {
     trustProxyHeaders: ['forwarded', 'x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host'],
   });
 
-  server.use('/api/**', (req, res) => res.json({ hello: 'foo' }));
+  server.use('/api', (req, res) => res.json({ hello: 'foo' }));
 
   // The OAuth consent page (coach, issue #414) must never be framed: a page on another site could otherwise
   // overlay it and trick the user into clicking Allow.
@@ -80,7 +80,7 @@ export function app(): express.Express {
   });
 
   server.get(
-    '**',
+    '/{*splat}', // Express 5: every path, '/' included (was '**')
     express.static(browserDistFolder, {
       maxAge: '1y',
       index: 'index.html',
@@ -92,7 +92,7 @@ export function app(): express.Express {
     res.send('Express is serving this server only error');
   });
 
-  server.get('**', (req, res, next) => {
+  server.get('/{*splat}', (req, res, next) => {
     // Yes, this is executed in devMode via the Vite DevServer
     console.log('request', req.url, res.status);
 
