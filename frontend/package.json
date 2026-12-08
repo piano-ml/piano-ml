@@ -43,7 +43,7 @@
     "@criblinc/docker-names": "^1.2.1",
     "@jesperdj/pianokeys": "github:piano-ml/pianokeys",
     "@ng-icons/bootstrap-icons": "^36.2.0",
-    "@ng-icons/core": "^36.1.0",
+    "@ng-icons/core": "^36.2.0",
     "@stringsync/musicxml": "^0.3.0",
     "@tailwindcss/postcss": "4.1.11",
     "@tonejs/midi": "^2.0.28",
