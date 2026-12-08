@@ -187,6 +187,28 @@ export class PlayerAudioService implements OnDestroy {
   }
 
   /**
+   * Sounds `groups` of keys (MIDI numbers), one group per beat at `bpm`, outside any score: a coach's question
+   * (ear training, the A that announces it). False when the sounds cannot play yet (see isUnlocked()). Resolves
+   * once the last group has started, with the time it lasts in ms.
+   */
+  playKeys(groups: number[][], bpm: number, velocity = 80): { played: boolean; durationMs: number } {
+    const context = this.audioContext;
+    if (!this.isUnlocked() || !context || !this.spessasynth) {
+      return { played: false, durationMs: 0 };
+    }
+    const beat = 60 / bpm;
+    const start = context.currentTime + 0.05;
+    groups.forEach((keys, index) => {
+      const at = start + index * beat;
+      for (const midi of keys) {
+        this.noteOn(SCORE_CHANNEL, midi, velocity, at);
+        this.noteOff(SCORE_CHANNEL, midi, at + beat * 0.9);
+      }
+    });
+    return { played: true, durationMs: Math.round((0.05 + groups.length * beat) * 1000) };
+  }
+
+  /**
    * Seconds between the context rendering a sample and the user hearing it, as the browser reports it: from a few
    * ms (wired) to a quarter of a second (Bluetooth headphones).
    */

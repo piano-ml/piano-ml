@@ -7,6 +7,8 @@ import { SessionStorageService } from '../../account/services/session-storage.se
 import { LOGIN_PATH, loginQueryParams } from '../../account/services/return-url';
 import { CoachGrantPresenceService } from './coach-grant-presence.service';
 import { RemoteCoachService } from './remote-coach.service';
+import { QuestionCardComponent } from '../keys/question-card.component';
+import { KeyQuestionView } from '../keys/key-question-view';
 
 /** The query parameter of the link an assistant gives when no tab is listening: it opens the confirmation. */
 export const REMOTE_COACH_PARAM = 'remoteCoach';
@@ -18,6 +20,7 @@ export const REMOTE_COACH_PARAM = 'remoteCoach';
  */
 @Component({
   selector: 'app-remote-coach',
+  imports: [QuestionCardComponent],
   templateUrl: './remote-coach.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -26,6 +29,8 @@ export class RemoteCoachComponent {
   private readonly router = inject(Router);
   private readonly grants = inject(CoachGrantPresenceService);
   protected readonly coach = inject(RemoteCoachService);
+  /** The coach's question at the keyboard: the card is loaded when the first one comes. */
+  protected readonly question = inject(KeyQuestionView);
   protected readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   constructor() {

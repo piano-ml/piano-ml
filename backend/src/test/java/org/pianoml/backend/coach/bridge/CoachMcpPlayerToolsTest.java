@@ -116,10 +116,10 @@ class CoachMcpPlayerToolsTest {
   }
 
   @Test
-  void toolsList_servesAllThirtyToolsOfTheContract() throws Exception {
+  void toolsList_servesAllThirtyOneToolsOfTheContract() throws Exception {
     JsonNode tools = mcp.listTools(token(newUser(), List.of("player:control")));
     List<String> names = StreamSupport.stream(tools.spliterator(), false).map(t -> t.path("name").asText()).toList();
-    assertThat(names).hasSize(30).containsAll(CALLS.keySet());
+    assertThat(names).hasSize(31).containsAll(CALLS.keySet());
   }
 
   @Test

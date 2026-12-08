@@ -298,6 +298,26 @@
         <source>The notes could not be deleted. Try again later.</source>
         <target state="translated">ไม่สามารถลบบันทึกได้ โปรดลองอีกครั้งในภายหลัง</target>
       </trans-unit>
+      <trans-unit id="coach.question.label" datatype="html">
+        <source>Question from your coach</source>
+        <target state="translated">คำถามจากโค้ชของคุณ</target>
+      </trans-unit>
+      <trans-unit id="coach.question.replay" datatype="html">
+        <source>Hear it again</source>
+        <target state="translated">ฟังอีกครั้ง</target>
+      </trans-unit>
+      <trans-unit id="coach.question.giveUp" datatype="html">
+        <source>I don't know</source>
+        <target state="translated">ไม่ทราบ</target>
+      </trans-unit>
+      <trans-unit id="coach.question.listening" datatype="html">
+        <source>Listening…</source>
+        <target state="translated">กำลังฟัง…</target>
+      </trans-unit>
+      <trans-unit id="coach.question.giveUpKey" datatype="html">
+        <source>or the lowest A</source>
+        <target state="translated">หรือโน้ต A ต่ำสุด</target>
+      </trans-unit>
       <trans-unit id="coach.grants.error.tooMany" datatype="html">
         <source>You already have 5 active accesses. Revoke one first.</source>
         <target state="translated">คุณมีสิทธิ์เข้าถึงที่ใช้งานอยู่ 5 รายการแล้ว เพิกถอนหนึ่งรายการก่อน</target>

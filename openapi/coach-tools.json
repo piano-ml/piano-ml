@@ -873,6 +873,101 @@
     }
   },
   {
+    "name": "ask_at_keyboard",
+    "runsIn": "browser",
+    "scopes": [
+      "player:control"
+    ],
+    "timeoutSeconds": 55,
+    "description": "Listen for the student's answer on their piano keyboard: ask the question in the chat first, then call this. Their PianoML tab shows that it is listening (an A sounds), lights the hint keys and the keys they play, and you get the keys as played (in order, a chord as keys joined with +, with timing and how long they thought). Make them find things with their hands: a note, an interval, a chord, a scale, notes played back by ear (playFirst). You judge the answer; checkKeys only shows them ✓ or ✗ at once. The lowest A of the piano, or a button, means I don't know (gaveUp). Not answered within timeoutSeconds: answered is false, call again with questionId. Not while playing (stop first); needs a MIDI keyboard.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Optional short reminder of the question, shown beside the keyboard (the question itself is in the chat)"
+        },
+        "expect": {
+          "type": "string",
+          "enum": [
+            "note",
+            "chord",
+            "notes",
+            "any"
+          ],
+          "default": "notes",
+          "description": "When the answer is complete: the first key (note, any), the first chord released (chord), or count keys or chords, else a pause of silenceMs (notes)"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "silenceMs": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 5000,
+          "default": 1500
+        },
+        "playFirst": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Played before listening, one group per beat at bpm: Keys separated by spaces, a chord joined with + (\"C4 E4+G4\")"
+        },
+        "bpm": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 160,
+          "default": 80
+        },
+        "highlight": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Keys lit as a hint: Keys separated by spaces, a chord joined with + (\"C4 E4+G4\")"
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 4,
+          "description": "Lowest key of the on-screen keyboard"
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 4,
+          "description": "Highest key of the on-screen keyboard"
+        },
+        "checkKeys": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "The expected answer, for an instant ✓ or ✗: Keys separated by spaces, a chord joined with + (\"C4 E4+G4\")"
+        },
+        "checkMatch": {
+          "type": "string",
+          "enum": [
+            "exact",
+            "pitchClass",
+            "ordered"
+          ],
+          "default": "exact",
+          "description": "exact: the same keys; pitchClass: the same notes in any octave; ordered: the same keys in this order"
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 50,
+          "default": 30
+        },
+        "questionId": {
+          "type": "string",
+          "maxLength": 12,
+          "description": "Keep waiting for this question; the other arguments are ignored"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "save_coach_note",
     "runsIn": "server",
     "scopes": [

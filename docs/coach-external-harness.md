@@ -6,7 +6,7 @@ Implementation specification. Sections 2 to 5 are binding; section 6 lists facts
 
 PianoML gets no chat UI and no LLM code. The user talks to their own AI assistant (any MCP host, any model). PianoML provides:
 
-- an **MCP server** in Spring Boot: 30 tools and 5 prompts, called with the user's identity;
+- an **MCP server** in Spring Boot: 31 tools and 5 prompts, called with the user's identity;
 - a **WebSocket** between Spring Boot and the Angular app, through which the server asks the user's open tab to select a score or exercise, start and stop the player, and report results;
 - a **Connect page** in the app: server URL, token, configuration snippets, prompts to paste.
 
@@ -154,7 +154,7 @@ Postgres is the only thing the instances share. Tickets, presence, commands and 
 
 ### 3.5 Contract files
 
-- `openapi/coach-tools.json`: array of `{ name, runsIn: "server" | "browser", scopes: [...], timeoutSeconds, description, inputSchema }` for the 30 tools of section 4.
+- `openapi/coach-tools.json`: array of `{ name, runsIn: "server" | "browser", scopes: [...], timeoutSeconds, description, inputSchema }` for the 31 tools of section 4.
 - `openapi/coach-prompts.json`: the catalog of section 5.
 
 The backend packages both as classpath resources `coach/coach-tools.json` and `coach/coach-prompts.json` (add `../openapi` as a Maven resource directory limited to these two files, target path `coach/`). The frontend copies `coach-tools.json` to `src/app/coach/tools/tools.generated.json` with an npm script run wherever `generate:api` runs.
@@ -424,6 +424,11 @@ With no workbench on screen: `loaded: false`, `item: null`, defaults elsewhere. 
 - **Routes:** `/library`, `/summary`, `/exercises`, `/score/<slug>`, `/library/artists/<slug>`, `/library/genres/<slug>`, `/coach/connect`. Stops playback first.
 
 
+#### 30b. `ask_at_keyboard` (bridge wait = the `timeoutSeconds` argument + 5)
+- **Description:** "Listen for the student's answer on their piano keyboard: ask the question in the chat first, then call this. Their PianoML tab shows that it is listening (an A sounds), lights the hint keys and the keys they play, and you get the keys as played (in order, a chord as keys joined with +, with timing and how long they thought). Make them find things with their hands: a note, an interval, a chord, a scale, notes played back by ear (playFirst). You judge the answer; checkKeys only shows them ✓ or ✗ at once. The lowest A of the piano, or a button, means I don't know (gaveUp). Not answered within timeoutSeconds: answered is false, call again with questionId. Not while playing (stop first); needs a MIDI keyboard."
+- **Arguments, result, errors and workflow:** `docs/coach-key-questions.md`. Arguments are flat: keys are written as the answers come back, separated by spaces, a chord joined with `+` (`"C4 E4+G4"`).
+- **Implementation:** `KeyQuestionService` and `AnswerCollector` (`frontend/src/app/coach/keys/`); `QuestionCardComponent` in the Remote coach host, so over any page: it shows only that the tab is listening, the keyboard and the verdict (the question is in the chat; `prompt` is an optional reminder of at most 80 characters). A4 announces a question (unless `playFirst` plays). The lowest A (A0) means I don't know, unless the question involves that key. Answers are not saved.
+
 ### 4.6 Coach notes (scope `notes:write`, server)
 
 A teacher's notebook. The rows (`coach_note`: `id, user_id, text` ≤ 500, `client_name`, `created_at`) go away with their user. At most 50 per user: a new note drops the oldest beyond. `get_context` returns the 10 newest as `notes[]` (`noteId, date, text`) when the grant has the scope. The account page lists them (`GET /account/coach-notes`), and deletes one (`DELETE /account/coach-notes/{id}`) or all (`DELETE /account/coach-notes`).
@@ -491,6 +496,14 @@ Teaching:
   tempo reached.
 - When I say I am done, call stop, then sum up the session from get_current_session in two or
   three lines, with one thing to practice next time.
+
+Questions at the keyboard (ask_at_keyboard, with a MIDI keyboard):
+- Teach by asking: ask in the chat, then listen with ask_at_keyboard while I find the notes,
+  intervals and chords with my hands, one small step at a time, starting with one I will get
+  right. Tell me once that the lowest A means "I don't know". Tie it back to my piece.
+- On a wrong answer, never give it away: rephrase or ask a smaller question, then narrow the
+  keyboard (from, to), then light a starting key (highlight), then play it for me to play back
+  (playFirst), and only then show it. On a right answer, ask me briefly how I found it.
 
 Notes (save_coach_note, if you have it):
 - Keep one short fact per note: a goal I state, what you assign, a difficulty that lasts, a

@@ -298,6 +298,26 @@
         <source>The notes could not be deleted. Try again later.</source>
         <target state="translated">Impossibile eliminare le note. Riprova più tardi.</target>
       </trans-unit>
+      <trans-unit id="coach.question.label" datatype="html">
+        <source>Question from your coach</source>
+        <target state="translated">Domanda del tuo coach</target>
+      </trans-unit>
+      <trans-unit id="coach.question.replay" datatype="html">
+        <source>Hear it again</source>
+        <target state="translated">Riascolta</target>
+      </trans-unit>
+      <trans-unit id="coach.question.giveUp" datatype="html">
+        <source>I don't know</source>
+        <target state="translated">Non lo so</target>
+      </trans-unit>
+      <trans-unit id="coach.question.listening" datatype="html">
+        <source>Listening…</source>
+        <target state="translated">In ascolto…</target>
+      </trans-unit>
+      <trans-unit id="coach.question.giveUpKey" datatype="html">
+        <source>or the lowest A</source>
+        <target state="translated">o il la più grave</target>
+      </trans-unit>
       <trans-unit id="coach.grants.error.tooMany" datatype="html">
         <source>You already have 5 active accesses. Revoke one first.</source>
         <target state="translated">Hai già 5 accessi attivi. Revocane prima uno.</target>

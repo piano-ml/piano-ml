@@ -48,7 +48,7 @@ class CoachMcpPracticeToolsTest {
     "search_scores", "get_score", "get_score_harmony", "get_passage", "get_score_videos", "list_my_scores",
     "get_composer", "browse_library", "recommend_scores",
     "get_player_state", "list_exercises", "open_score", "open_exercise", "configure_practice", "play", "stop",
-    "wait_for_take_end", "get_current_session", "navigate", "save_coach_note", "delete_coach_note");
+    "wait_for_take_end", "get_current_session", "navigate", "ask_at_keyboard", "save_coach_note", "delete_coach_note");
   private static final List<String> ALL_SCOPES = List.of("practice:read", "scores:read", "player:control", "notes:write");
 
   @Autowired private MockMvc mockMvc;
@@ -218,9 +218,9 @@ class CoachMcpPracticeToolsTest {
   }
 
   @Test
-  void contract_hasThirtyTools_noUserArgument_andNoVendorName() throws Exception {
+  void contract_hasThirtyOneTools_noUserArgument_andNoVendorName() throws Exception {
     JsonNode tools = contract();
-    assertThat(tools).hasSize(30);
+    assertThat(tools).hasSize(31);
     String instructions;
     try (InputStream in = new ClassPathResource("coach/instructions.md").getInputStream()) {
       instructions = new String(in.readAllBytes(), StandardCharsets.UTF_8);

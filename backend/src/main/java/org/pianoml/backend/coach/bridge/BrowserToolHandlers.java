@@ -20,8 +20,11 @@ import java.util.Map;
 @Component
 public class BrowserToolHandlers {
 
-  /** wait_for_take_end waits in the tab for up to its own timeoutSeconds: the bridge waits a little longer. */
-  static final String WAIT_FOR_TAKE_END = "wait_for_take_end";
+  /**
+   * The tools that wait in the tab for up to their own timeoutSeconds (a take ending, a student answering at the
+   * keyboard): the bridge waits a little longer.
+   */
+  static final java.util.Set<String> WAITING_TOOLS = java.util.Set.of("wait_for_take_end", "ask_at_keyboard");
   static final int WAIT_MARGIN_SECONDS = 5;
   static final int DEFAULT_TAKE_WAIT_SECONDS = 30;
 
@@ -40,7 +43,7 @@ public class BrowserToolHandlers {
 
   /** How long the bridge waits for the tab's answer. */
   static int waitSeconds(CoachToolDefinition tool, Map<String, Object> arguments) {
-    if (WAIT_FOR_TAKE_END.equals(tool.name())) {
+    if (WAITING_TOOLS.contains(tool.name())) {
       Object timeout = arguments.get("timeoutSeconds");
       int seconds = timeout instanceof Number n ? n.intValue() : DEFAULT_TAKE_WAIT_SECONDS;
       return seconds + WAIT_MARGIN_SECONDS;

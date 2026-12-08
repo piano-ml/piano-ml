@@ -1,6 +1,6 @@
 # Socratic questions at the keyboard (coach design)
 
-Status: design, not implemented. Part of the AI coach (issue #414, PR #548).
+Status: implemented in PR #548 (part of the AI coach, issue #414). Decisions: answers are not saved; the card shows on any page; an A (A4, like a tuning fork) announces a question; the question is asked in the chat, not repeated in PianoML; the lowest A of the piano means "I don't know".
 
 ## 1. Why
 
@@ -14,7 +14,8 @@ Today the coach can only listen through a take of a score: `play`, then `wait_fo
 - **One tool, many exercises.** Note finding, intervals, chords and inversions, scale degrees, key signatures, ear training, reading from the score, rhythm tapping: all are the same shape (prompt, listen, report). No exercise-specific tools.
 - **No new server state.** It runs in the browser like the other player tools, through the Remote coach bridge (`player:control`). Answers are not saved to the practice history.
 - **Short waits, resumable.** MCP calls are request/response and the bridge caps a wait at 55 s. A question that isn't answered in time returns `answered: false` with its `questionId`; the teacher calls again with that id to keep waiting, without asking again (the `wait_for_take_end` pattern).
-- **Plain text on screen.** The prompt is shown as text, never HTML or a link, at most 200 characters, in the student's language (the teacher writes it).
+- **Two windows, two jobs.** The chat is the conversation: the question, the explanation, the hints. PianoML is the instrument: it shows that it is listening, the hint keys, the keys played and ✓/✗. The question is not written twice. An optional `prompt` of at most 80 characters can remind it beside the keyboard (useful when the PianoML tab is on the music stand and the chat on another device or in voice mode), shown as plain text, never HTML or a link.
+- **No mouse, no typing.** The answer is on the keys, and so is "I don't know": the lowest A of the piano (A0), unless the question involves that key.
 
 ## 3. The tool: `ask_at_keyboard`
 
@@ -24,19 +25,22 @@ Today the coach can only listen through a take of a score: `play`, then `wait_fo
 
 ### Arguments
 
+The validators of the contract take flat values only, so keys are written as the answers come back: separated by spaces, the keys of a chord joined with `+` (`"C4 E4+G4"` is C4, then E4 and G4 together).
+
 | Argument | Type | Meaning |
 |---|---|---|
-| `prompt` | string, 1..200 | The question shown in the tab. Required, except with `questionId`. |
+| `prompt` | string, 1..80, optional | A short reminder of the question, beside the keyboard. The question itself is asked in the chat. |
 | `expect` | `note` \| `chord` \| `notes` \| `any` (default `notes`) | When the answer is complete: `note` on the first key; `chord` when the first group of keys held together is released, or 1.5 s after it; `notes` after `count` keys or groups, or `silenceMs` after the last key; `any` on any key (a "ready?" signal). |
 | `count` | integer 1..16 | `notes` only: how many keys or chords make the answer. |
 | `silenceMs` | integer 500..5000 (default 1500) | `notes` without `count`: the pause that ends the answer. |
-| `playFirst` | `{ keys: string[] }[]`, at most 16 groups; `bpm` 40..160 (default 80) | Played by the app before listening, one group per beat (a group is a chord): ear training, "play back what you hear". A **Hear it again** button replays it. |
-| `hint` | `{ highlight?: string[], range?: { from: string, to: string } }` | Keys lit on the on-screen keyboard as a hint, and the part of the keyboard to show. |
-| `check` | `{ keys: string[], match: exact \| pitchClass \| ordered }` | Optional: the tab shows ✓/✗ when the answer completes, and the result says `correct`. `exact`: the same keys, any order. `pitchClass`: the same note names in any octave. `ordered`: the same keys in this order. |
-| `timeoutSeconds` | integer 5..50 (default 30) | How long to wait in this call. |
+| `playFirst` | string (keys) | Played by the app before listening, one group per beat: ear training, "play back what you hear". A **Hear it again** button replays it. |
+| `bpm` | integer 40..160 (default 80) | The pace of `playFirst`. |
+| `highlight` | string (keys) | Keys lit on the on-screen keyboard as a hint. |
+| `from`, `to` | key names | The part of the keyboard to show (at least an octave). |
+| `checkKeys` | string (keys) | Optional expected answer: the tab shows ✓/✗ when the answer completes, and the result says `correct`. |
+| `checkMatch` | `exact` \| `pitchClass` \| `ordered` (default `exact`) | `exact`: the same keys, any order. `pitchClass`: the same note names in any octave. `ordered`: the same keys in this order. |
+| `timeoutSeconds` | integer 5..50 (default 30) | How long to wait in this call, `playFirst` included. |
 | `questionId` | string | Keep waiting for a question already asked (after `answered: false`); every other argument is then ignored. |
-
-Key names: scientific pitch notation, C4 = middle C. Both sharps and flats are accepted in arguments (`Eb4` = `D#4`); results use sharps, as `lastTake.mistakes` does, and the teacher respells them in the key.
 
 ### Result
 
@@ -60,7 +64,7 @@ Key names: scientific pitch notation, C4 = middle C. Both sharps and flats are a
 - `firstKeyAfterMs`: how long the student thought before playing. A teacher reads hesitation too.
 - `correct`: `true` or `false` with `check`, else null.
 - Not answered in time: `{ "questionId": "q7", "answered": false }`; call again with `questionId`.
-- The student pressed **I don't know**: `{ "questionId": "q7", "answered": true, "gaveUp": true, "played": [] }`.
+- The student pressed the lowest A or **I don't know**: `{ "questionId": "q7", "answered": true, "gaveUp": true, "played": [] }`.
 
 ### Errors
 
@@ -68,38 +72,35 @@ Key names: scientific pitch notation, C4 = middle C. Both sharps and flats are a
 - `NO_MIDI_INPUT`: no keyboard connected. Ask in the chat instead, or (phase 2) let them tap the on-screen keyboard.
 - `BUSY`: the player is playing, or another question is pending (one at a time; asking anew replaces nothing).
 - `QUESTION_NOT_FOUND`: an unknown or finished `questionId`.
+- `AUDIO_LOCKED`: `playFirst` before the browser allowed sound; the student presses Start playback.
 - `INVALID_ARGUMENT`: a bad key name, `count` without `notes`, and so on.
 
 ## 4. In the student's tab
 
-A **question card** over the current page (workbench or not; no score needs to be open):
+A small card at the bottom of the current page (workbench or not; no score needs to be open). The question is in the chat, so the card is about the instrument only:
 
 ```
-┌──────────────────────────────────────────────┐
-│  Which key is a fifth above D?               │   ← prompt, large
-│                                              │
-│  [ Hear it again ]          [ I don't know ] │   ← Hear it again only with playFirst
-│                                              │
-│  ▁▁█▁█▁▁█▁█▁█▁▁   on-screen keyboard:        │
-│                   hint keys in blue,         │
-│                   played keys light up       │
-│  ✓  (with check, when the answer completes)  │
-└──────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────┐
+│ ● Listening…   a fifth above D?                  ✓   │   ← indicator, optional reminder, verdict
+│ ▁▁█▁█▁▁█▁█▁█▁▁  hint keys in blue, played in green   │
+│        [ Hear it again ]  [ I don't know ] or the lowest A │
+└──────────────────────────────────────────────────────┘
 ```
 
-- The card appears when the question arrives, with a short sound, so a student away from the screen notices.
+- A soft A4 announces it, like a tuning fork (not when `playFirst` plays), so a student reading the chat knows the keys are listened to now.
 - Played keys light up as they're played, so the student sees what the teacher will see.
-- It closes when the answer completes (after ✓/✗ for a moment), on **I don't know**, or when the teacher asks the next question.
-- While a question is pending, keys go to the question only: playback is stopped, so the assessment hears nothing.
-- Keyboard focus: Esc means I don't know. Nothing else is needed: the answer is on the piano.
+- The lowest A of the piano, the button, or Esc means I don't know.
+- It closes when the answer completes (after ✓/✗ for a moment), on I don't know, or when the teacher asks the next question.
+- While a question is pending, playback is stopped, so the assessment hears nothing.
 
 ## 5. The workflow
 
 ```
 Teacher (assistant)            PianoML server (bridge)        Student's tab                 Student
+       │ asks the question in the chat ─────────────────────────────────────────────────────► reads
        │ get_player_state ───────────► │ ───────────────────────► │  midiInput: connected
-       │ ask_at_keyboard(prompt,       │                          │
-       │   expect, check?) ──────────► │ ───────────────────────► │  shows the card ─────────►  reads
+       │ ask_at_keyboard(expect,       │                          │
+       │   checkKeys?) ──────────────► │ ───────────────────────► │  A4, "Listening…" ───────►  hears
        │                               │                          │  (plays playFirst)          thinks
        │                               │                          │ ◄──── keys ─────────────── plays
        │ ◄──── played, correct ─────── │ ◄─────── answer ──────── │  ✓/✗, card closes
@@ -115,8 +116,8 @@ Teacher (assistant)            PianoML server (bridge)        Student's tab     
 2. **Ask one question at a time**, each a small step from the last: D, then a fifth above D, then the D major chord, then its first inversion.
 3. **On a wrong answer, never give the answer.** Climb the hint ladder, one step per attempt:
    1. Rephrase, or ask a smaller question ("How many half steps in a fifth?", answered on the keys with `expect: notes`).
-   2. Narrow it down with `hint.range`.
-   3. Light the starting key with `hint.highlight`.
+   2. Narrow it down with `from` and `to`.
+   3. Light the starting key with `highlight`.
    4. Play it with `playFirst` and ask them to play it back.
    5. Only then show it (highlight the answer) and ask them to play it, so the hands still find it.
 4. **On a right answer, ask why**, briefly ("How did you find it?"), then go one step further. Mention a fast answer (`firstKeyAfterMs`) as progress.
@@ -126,30 +127,30 @@ Teacher (assistant)            PianoML server (bridge)        Student's tab     
 
 | Exercise | Call |
 |---|---|
-| Find a note | `expect: note`, `check: { keys: ["A4"], match: pitchClass }` |
-| Interval above a note | `hint.highlight: ["D4"]`, `expect: note` |
-| Build a chord or an inversion | `expect: chord`, `check: { keys: [...], match: pitchClass }` |
-| Scale, up one octave | `expect: notes`, `count: 8`, `check: { ..., match: ordered }` |
+| Find a note | `expect: note`, `checkKeys: "A4"`, `checkMatch: pitchClass` |
+| Interval above a note | `highlight: "D4"`, `expect: note` |
+| Build a chord or an inversion | `expect: chord`, `checkKeys: "D4+F#4+A4"`, `checkMatch: pitchClass` |
+| Scale, up one octave | `expect: notes`, `count: 8`, `checkKeys: "G3 A3 B3 C4 D4 E4 F#4 G4"`, `checkMatch: ordered` |
 | Key signature ("which notes are sharp in G major?") | `expect: notes` without `count`, judged by the teacher |
-| Ear training: play back | `playFirst: [{keys:["C4"]},{keys:["G4"]}]`, `expect: notes`, `count: 2` |
+| Ear training: play back | `playFirst: "C4 G4"`, `expect: notes`, `count: 2` |
 | Chord quality by ear | `playFirst` a chord; the student plays its root, or it in another key |
 | Reading from the score | `get_passage`, then "Play the first chord of measure 5" with `expect: chord` |
 | Rhythm | "Tap this rhythm on any key": `expect: notes`, `count: n`, judged on `atMs` |
 | Ready? | `expect: any` ("Press a key when your hands are in position") |
 
-## 6. Instructions to add (draft)
+## 6. Instructions
+
+As added to `coach/instructions.md` (and the prompts):
 
 ```
 Questions at the keyboard (ask_at_keyboard, with a MIDI keyboard):
-- Teach by asking: let me find notes, intervals and chords with my hands, one small step at a
-  time. Start with one I will get right.
+- Teach by asking: ask in the chat, then listen with ask_at_keyboard while I find the notes,
+  intervals and chords with my hands, one small step at a time, starting with one I will get
+  right. Tell me once that the lowest A means "I don't know". Tie it back to my piece.
 - On a wrong answer, never give it away: rephrase or ask a smaller question, then narrow the
-  range, then light a starting key, then play it for me to play back, and only then show it.
-- On a right answer, ask me briefly how I found it, then go one step further, and tie it back to
-  the piece I am practicing.
+  keyboard (from, to), then light a starting key (highlight), then play it for me to play back
+  (playFirst), and only then show it. On a right answer, ask me briefly how I found it.
 ```
-
-About 0.5k characters. With the tool definition (~1.5k), the connect-time context would grow by about 2k characters.
 
 ## 7. Without a MIDI keyboard
 
@@ -175,8 +176,8 @@ About 0.5k characters. With the tool definition (~1.5k), the connect-time contex
 
 Translations: the card has two buttons and an aria label, so three strings in 11 locales.
 
-## 9. Open questions
+## 9. Decisions
 
-1. **Saving answers.** Not saved, by default. Recording them (per concept: intervals, chords) would let the teacher see progress in theory over weeks. Worth a later "theory" history?
-2. **The card on any page, or only in the workbench?** Any page makes theory lessons possible without opening a score. It is more UI to place, especially on phones.
-3. **Sound on arrival.** On by default, or follow the metronome or mixer volume?
+1. Answers are not saved: no theory history.
+2. The card shows on any page (it lives in the Remote coach host, in the app root).
+3. An A announces each question (A4, soft), except when `playFirst` plays the question itself.
