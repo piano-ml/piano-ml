@@ -35,6 +35,12 @@ export const FIRST_SOUND_MARK = 'pianoml:first-sound';
 export const PLAYBACK_LOOKAHEAD_S = 0.03;
 
 /**
+ * Wait mode: how soon after the awaited key the music goes on, in seconds. Not Tone's now(), which adds the
+ * lookahead: every awaited onset came PLAYBACK_LOOKAHEAD_S late on top of the student's own delay (#535).
+ */
+const WAIT_RESUME_MARGIN_S = 0.005;
+
+/**
  * Notes are put on the transport this far ahead of it, topped up every SCHEDULE_REFILL_S: Play no longer schedules
  * every event of a long score at once (2 per note, plus Tone's timeline growing with them).
  */
@@ -522,11 +528,13 @@ export class PlayerAudioService implements OnDestroy {
   /**
    * Starts the transport, or resumes it. A wait-mode pause is scheduled on the due note's tick, which may still be
    * ahead when the student plays it (the transport callback runs a lookahead early): the transport then starts
-   * again just after that pause, which would otherwise stop it for good.
+   * again just after that pause, which would otherwise stop it for good. Otherwise it goes on with the key, a few
+   * milliseconds after it (see WAIT_RESUME_MARGIN_S).
    */
   private startTransport(): void {
     const transport = this.transport();
-    const at = this.waitPauseAt === Infinity ? undefined : Math.max(transport.now(), this.waitPauseAt + 0.001);
+    const resumeAt = transport.context.currentTime + WAIT_RESUME_MARGIN_S;
+    const at = this.waitPauseAt === Infinity ? undefined : Math.max(resumeAt, this.waitPauseAt + 0.001);
     this.waitPauseAt = Infinity;
     this.ngZone.runOutsideAngular(() => transport.start(at));
   }

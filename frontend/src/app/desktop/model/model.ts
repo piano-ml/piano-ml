@@ -66,6 +66,10 @@ export interface OsmdArrayElement {
     osmdMeasure: number;
     /** The step's cursor index: its position in OSMD's playback-order walk */
     osmdIndex: number;
+    /** The measure pass of the step: its index in CursorService.measureSequence */
+    pass: number;
+    /** Where the step is in its measure, in whole notes from the measure's start */
+    inMeasure: number;
     /** Only rests, tied-over notes, cue or grace notes: nothing to play */
     isSkipable: boolean;
     /** The notes' pitches, as MIDI numbers */

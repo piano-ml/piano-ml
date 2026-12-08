@@ -351,6 +351,21 @@ describe('WorkbenchComponent', () => {
         expect(summary()?.take.notesHit).toBe(7);
       });
 
+      it('goes on Play, a loop stopped with a pass to show too', async () => {
+        recorder.lastTake.set(take(true));
+        render();
+        await component.start();
+        expect(summary()).toBeNull();
+        component.playConfiguration.isLoop = true;
+        recorder.lastTake.set(take(true, 7));
+        render();
+        recorder.lastTake.set(take(false, 2)); // stopped: the pass shown
+        render();
+        expect(summary()?.take.notesHit).toBe(7);
+        await component.start();
+        expect(summary()).toBeNull();
+      });
+
       it('stopped before a pass of the loop ended, shows nothing', () => {
         component.playConfiguration.isLoop = true;
         recorder.lastTake.set(take(false, 2));

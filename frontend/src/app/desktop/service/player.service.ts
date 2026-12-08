@@ -309,16 +309,12 @@ export class PlayerService implements OnDestroy {
     this.cursorService.reset(playConfiguration.scoreRange[0]);
   }
 
-  async play(playConfigurations: PlayConfiguration) {
-    this.isWaiting = false;
-    this.dropPendingJudgements(); // none after a stop or the end, which judge them
-    this.audio.clearSchedule();
-    this.state.beat.set(null);
-    this.pendingBadNotes.clear(); // the new pass collects its own
-    this.scoreNotes.clear();
-    this.scoreNoteHands.clear();
-    this.recorder.takeEnded(false);
-    this.assess.reset();
+  /**
+   * Plays the range from where the transport is. `nextLoopPass`: a loop going back by itself, whose last pass's
+   * marks stay on the score during the count-in; on Play, the previous take is all gone at once (see beginTake()).
+   */
+  async play(playConfigurations: PlayConfiguration, nextLoopPass = false) {
+    this.beginTake(nextLoopPass);
     this.recorder.takeStarted(playConfigurations);
     let midiStartTime = this.calculateStartTime();
     let midiEndTime = this.calculateEndTime();
@@ -335,21 +331,18 @@ export class PlayerService implements OnDestroy {
     // In the meter and the tempo of the first bar played, not those of the score's first bar (a pickup in 1/4
     // counted 1/4 bars in, #489)
     const header = this.playConfiguration.midi!.header;
-    const rangeStartTicks = this.ticksAtMeasure(this.firstMeasureIndex(), header);
+    const rangeStartTicks = this.rangeTicks().start;
     const offset = this.audio.startCountIn(
       this.playConfiguration.countInBars ?? COUNT_IN_BARS,
       lastEventAt(header.timeSignatures, rangeStartTicks),
       lastEventAt(header.tempos, rangeStartTicks).bpm * this.playConfiguration.tempoFactor
     );
-    // The previous pass's wrong notes stay on the score during the count-in, and go when the playing starts again,
-    // with the count-in indicator
+    // In a loop, the last pass's marks stay on the score during the count-in, and go when the playing starts again,
+    // with the count-in indicator; at the latest with the first note (see handleNoteStart())
     if (offset > 0) {
-      this.audio.schedule((time) => this.audio.scheduleDraw(() => {
-        this.unHighlightBadNote();
-        this.state.beat.set(null);
-      }, time), offset);
+      this.audio.schedule((time) => this.audio.scheduleDraw(() => this.endCountIn(), time), offset);
     } else {
-      this.unHighlightBadNote();
+      this.endCountIn();
     }
     // The notes are cut at the end of the range, in the score's time: with the count-in added, the notes of the
     // count-in's length after it were played too, the next bar's first one awaited before a loop went back (#489).
@@ -390,7 +383,7 @@ export class PlayerService implements OnDestroy {
       this.recorder.takeEnded(true);
       this.reset(this.playConfiguration);
       if (this.playConfiguration.isLoop) {
-        this.play(this.playConfiguration); // resets the assessment at once, before its first await
+        this.play(this.playConfiguration, true); // resets the assessment at once, before its first await
         if (carried) {
           this.restoreEarlyKeys(carried);
         }
@@ -403,6 +396,40 @@ export class PlayerService implements OnDestroy {
   }
 
 
+
+  /**
+   * A take starts: the previous one's state goes at once, before anything is scheduled (its assessment, its wrong
+   * notes and their count, the keys lit, the judgements still waiting). On Play its marks on the score and the BAD
+   * message go too; between the passes of a loop the marks stay for the count-in (see endCountIn()).
+   */
+  private beginTake(nextLoopPass: boolean) {
+    this.isWaiting = false;
+    this.dropPendingJudgements(); // none after a stop or the end, which judge them
+    this.audio.clearSchedule();
+    this.state.beat.set(null);
+    this.pendingBadNotes.clear(); // the new pass collects its own
+    this.scoreNotes.clear();
+    this.scoreNoteHands.clear();
+    this.state.wrongNotes.set(0);
+    this.keyboard.removeAllNotesFromKeyboard();
+    this.recorder.takeEnded(false);
+    this.assess.reset();
+    if (!nextLoopPass) {
+      clearTimeout(this.badMessageTimer);
+      this.message.set('');
+      this.unHighlightBadNote();
+    }
+  }
+
+  /**
+   * The count-in is over: its indicator and the marks of the loop's last pass go. Scheduled at its end, a transport
+   * event that a wait for the first note can hold back (see PlayerAudioService.untilWaitPause()), so the first note
+   * does it too: the marks never stay while the student plays.
+   */
+  private endCountIn() {
+    this.unHighlightBadNote();
+    this.state.beat.set(null);
+  }
 
   private scheduleLeftHand(midi: Midi.Track, startTime: number, midiEndTime: number, offset: number) {
     this.audio.scheduleHandTrack(
@@ -652,6 +679,7 @@ export class PlayerService implements OnDestroy {
     }
     this.recorder.activity();
     this.audio.scheduleDraw(() => {
+      this.endCountIn(); // no-op once done: the marks are only drawn when a pass ends or stops
       if (pause) {
         this.lightExpectedNotesOnKeyboard(liveStatus!);
       }
@@ -728,22 +756,31 @@ export class PlayerService implements OnDestroy {
   }
 
   private calculateStartTime() {
-    return this.secondsAtMeasure(this.firstMeasureIndex());
+    return this.secondsAtTicks(this.rangeTicks().start);
+  }
+
+  private calculateEndTime() {
+    return this.secondsAtTicks(this.rangeTicks().end);
   }
 
   /**
-   * As many bars as the range has, from its first one, each in its own meter. They were counted from the score's
-   * first bar: with a pickup in 1/4, a loop on a 3/4 bar lasted one beat (#489).
+   * The selected measures in the MIDI, in ticks. The slider shows the written measures and the MIDI plays the
+   * repeats out: the score's mapping says where they are played (see CursorService.rangeTicks(), #536). Before the
+   * score is mapped, as many MIDI bars as the range has, from its first one, each in its own meter (counted from
+   * the score's first bar, with a pickup in 1/4 a loop on a 3/4 bar lasted one beat, #489).
    */
-  private calculateEndTime() {
+  private rangeTicks(): { start: number; end: number } {
     const [start, end] = this.playConfiguration.scoreRange;
-    return this.secondsAtMeasure(this.firstMeasureIndex() + end - start);
+    const first = this.firstMeasureIndex();
+    const mapped = this.cursorService.rangeTicks(first, Math.max(first, end - 2));
+    if (mapped) return mapped;
+    const header = this.playConfiguration.midi!.header;
+    return { start: this.ticksAtMeasure(first, header), end: this.ticksAtMeasure(first + end - start, header) };
   }
 
-  /** Where the bar of 0-based index `measure` starts, in seconds (timeFactor applied). */
-  private secondsAtMeasure(measure: number): number {
-    const header = this.playConfiguration.midi!.header;
-    return header.ticksToSeconds(this.ticksAtMeasure(measure, header)) * this.state.getTimeFactor();
+  /** Seconds at MIDI `ticks` (timeFactor applied). */
+  private secondsAtTicks(ticks: number): number {
+    return this.playConfiguration.midi!.header.ticksToSeconds(ticks) * this.state.getTimeFactor();
   }
 
   /**
