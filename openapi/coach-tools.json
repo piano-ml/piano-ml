@@ -753,7 +753,7 @@
       "player:control"
     ],
     "timeoutSeconds": 10,
-    "description": "Set up how the loaded piece is practiced: the range of measures (1-based, inclusive), the tempo (percent of the original, or beats per minute), looping, which hand the student plays (left, right, both; 'listen' means the app plays and nothing is measured; a score with 1 track usually has the right hand only, so choose right or listen there) and how (handsMode: 'wait', the score waits for each note, or 'along', the score keeps the tempo and plays those notes with the student, measured by timing), the metronome and the on-screen keyboard. Only the given settings change. Stops playback first if the range or loop changes.",
+    "description": "Set up how the loaded piece is practiced: the range of measures (1-based, inclusive, numbered as printed in the score; a repeat sign inside the range is played), the tempo (percent of the original, or beats per minute), looping, which hand the student plays (left, right, both; 'listen' means the app plays and nothing is measured; a score with 1 track usually has the right hand only, so choose right or listen there) and how (handsMode: 'wait', the score waits for each note, or 'along', the score keeps the tempo and plays those notes with the student, measured by timing), the metronome and the on-screen keyboard. Only the given settings change. Stops playback first if the range or loop changes.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -852,7 +852,7 @@
       "player:control"
     ],
     "timeoutSeconds": 55,
-    "description": "Wait until the current take ends (end of the range, or the student stops), then return its result. If it is still playing when the time is up, ended is false: call again.",
+    "description": "Wait until the current take ends (end of the range, or the student stops), then return its result. If it is still playing when the time is up, ended is false: call again. With loop on, each pass is a take: it returns after each pass while playback goes on.",
     "inputSchema": {
       "type": "object",
       "properties": {
