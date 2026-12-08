@@ -331,7 +331,7 @@ export class PlayerService implements OnDestroy {
     // In the meter and the tempo of the first bar played, not those of the score's first bar (a pickup in 1/4
     // counted 1/4 bars in, #489)
     const header = this.playConfiguration.midi!.header;
-    const rangeStartTicks = this.ticksAtMeasure(this.firstMeasureIndex(), header);
+    const rangeStartTicks = this.rangeTicks().start;
     const offset = this.audio.startCountIn(
       this.playConfiguration.countInBars ?? COUNT_IN_BARS,
       lastEventAt(header.timeSignatures, rangeStartTicks),
@@ -756,22 +756,31 @@ export class PlayerService implements OnDestroy {
   }
 
   private calculateStartTime() {
-    return this.secondsAtMeasure(this.firstMeasureIndex());
+    return this.secondsAtTicks(this.rangeTicks().start);
+  }
+
+  private calculateEndTime() {
+    return this.secondsAtTicks(this.rangeTicks().end);
   }
 
   /**
-   * As many bars as the range has, from its first one, each in its own meter. They were counted from the score's
-   * first bar: with a pickup in 1/4, a loop on a 3/4 bar lasted one beat (#489).
+   * The selected measures in the MIDI, in ticks. The slider shows the written measures and the MIDI plays the
+   * repeats out: the score's mapping says where they are played (see CursorService.rangeTicks(), #536). Before the
+   * score is mapped, as many MIDI bars as the range has, from its first one, each in its own meter (counted from
+   * the score's first bar, with a pickup in 1/4 a loop on a 3/4 bar lasted one beat, #489).
    */
-  private calculateEndTime() {
+  private rangeTicks(): { start: number; end: number } {
     const [start, end] = this.playConfiguration.scoreRange;
-    return this.secondsAtMeasure(this.firstMeasureIndex() + end - start);
+    const first = this.firstMeasureIndex();
+    const mapped = this.cursorService.rangeTicks(first, Math.max(first, end - 2));
+    if (mapped) return mapped;
+    const header = this.playConfiguration.midi!.header;
+    return { start: this.ticksAtMeasure(first, header), end: this.ticksAtMeasure(first + end - start, header) };
   }
 
-  /** Where the bar of 0-based index `measure` starts, in seconds (timeFactor applied). */
-  private secondsAtMeasure(measure: number): number {
-    const header = this.playConfiguration.midi!.header;
-    return header.ticksToSeconds(this.ticksAtMeasure(measure, header)) * this.state.getTimeFactor();
+  /** Seconds at MIDI `ticks` (timeFactor applied). */
+  private secondsAtTicks(ticks: number): number {
+    return this.playConfiguration.midi!.header.ticksToSeconds(ticks) * this.state.getTimeFactor();
   }
 
   /**

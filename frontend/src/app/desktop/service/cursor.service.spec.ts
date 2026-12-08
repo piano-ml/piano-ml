@@ -314,6 +314,49 @@ describe('CursorService', () => {
    * The played-measure sequence now comes from OSMD's own iterator (CursorIgnoreRepetitions = false): one
    * entry per measure pass, in the order the MIDI exports play them.
    */
+  describe('rangeTicks: the written measures in the MIDI, the repeats played out (#536)', () => {
+    const bars = (from: number, to: number) => ({ start: tickOf(from, 0), end: tickOf(to, 0) });
+
+    it('finds a measure after a repeat where it is played, not at its written place', async () => {
+      await setup(REPEAT_SCORE); // played 1 2 1 2 3
+      expect(service.rangeTicks(2, 2)).toEqual(bars(4, 5));
+    });
+
+    it('takes a range in a repeated section the first time through', async () => {
+      await setup(REPEAT_SCORE);
+      expect(service.rangeTicks(0, 1)).toEqual(bars(0, 2));
+    });
+
+    it('follows a repeat inside the range, as played', async () => {
+      await setup(REPEAT_SCORE);
+      expect(service.rangeTicks(1, 2)).toEqual(bars(1, 5)); // 2 | 1 2 | 3
+    });
+
+    it('finds a second ending, and the measure after it up to its end', async () => {
+      await setup(VOLTA_SCORE); // played 1 2 3 4 2 3 5 6
+      expect(service.rangeTicks(4, 4)).toEqual(bars(6, 7));
+      expect(service.rangeTicks(5, 5)).toEqual(bars(7, 8));
+    });
+
+    it('starts a measure on its downbeat when it begins with a rest, and places a measure of rests', async () => {
+      const score: FixtureMeasure[] = [
+        { treble: ['C5', 'D5', 'E5', 'F5'], bass: ['C3:4'], repeatStart: true },
+        { treble: ['G5', 'A5', 'B5', 'C6'], bass: ['G2:4'], repeatEnd: true },
+        { treble: ['r:1', 'D5', 'E5', 'F5'], bass: ['r:1', 'C3', 'C3', 'C3'] }, // first onset on beat 2
+        { treble: ['r:4'], bass: ['r:4'] }, // no onset at all
+        { treble: ['C5+E5+G5:4'], bass: ['C3:4'] },
+      ];
+      await setup(score); // played 1 2 1 2 3 4 5
+      expect(service.rangeTicks(2, 2)).toEqual(bars(4, 5));
+      expect(service.rangeTicks(3, 3)).toEqual(bars(5, 6));
+      expect(service.rangeTicks(4, 4)).toEqual(bars(6, 7));
+    });
+
+    it('is null before a score is set up', () => {
+      expect(service.rangeTicks(0, 0)).toBeNull();
+    });
+  });
+
   describe('measureSequence (from OSMD)', () => {
     it('plays a plain score straight through', async () => {
       await setup(SIMPLE_SCORE);

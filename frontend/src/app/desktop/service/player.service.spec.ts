@@ -202,6 +202,17 @@ describe('PlayerService', () => {
       expect(audio.scheduleEnd).toHaveBeenCalledWith(2 + 2, expect.any(Function)); // one bar, after the count-in
     });
 
+    it('plays the selected bars where the score mapping places them, after a repeat too (#536)', async () => {
+      const bar = 4 * 480; // 2 s at 120 BPM
+      const rangeTicks = vi.spyOn(cursor, 'rangeTicks').mockReturnValue({ start: 4 * bar, end: 5 * bar });
+      const cfg = load();
+      cfg.scoreRange = [3, 4]; // written bar 3, played as the 5th bar (1 2 1 2 3)
+      await player.play(cfg);
+      expect(rangeTicks).toHaveBeenCalledWith(2, 2);
+      expect(handTracks[0]).toMatchObject({ start: 8, end: 10 });
+      expect(audio.scheduleEnd).toHaveBeenCalledWith(2 + 2, expect.any(Function)); // one bar, after the count-in
+    });
+
     it('plays to the end of a MIDI longer than the score: its repeats are expanded in the file', async () => {
       // A score with repeats: 2 bars notated, but the MIDI plays 3 (the repeated bars expanded in the file,
       // as in Watson's "Je te laisserai des mots", whose playback stopped at the end of its last repeat)
