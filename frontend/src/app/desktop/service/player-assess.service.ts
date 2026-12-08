@@ -82,7 +82,7 @@ export interface AssessCounters {
 }
 
 export interface MeasureCounters extends AssessCounters {
-  /** 1-based measure of the MIDI (repeats unrolled). */
+  /** 1-based measure as printed in the score (see PlayerAssessService.measureOf()); MIDI bars before #536's follow-up. */
   measure: number;
 }
 
@@ -106,8 +106,6 @@ interface TimedExpectation {
   counted: boolean;
 }
 
-/** 1-based measure of a note: `bars` is its 0-based measure position in the MIDI. */
-const measureOf = (note: Note): number | undefined => Number.isFinite(note.bars) ? Math.floor(note.bars) + 1 : undefined;
 
 const emptyCounters = (): AssessCounters => ({ expected: 0, hit: 0, wrong: 0, onsets: 0, waits: 0 });
 
@@ -224,7 +222,7 @@ export class PlayerAssessService implements OnDestroy {
     if (last && time < last.time) {
       this.timedSorted = false; // the second hand is scheduled after the first
     }
-    this.timed.push({ time, note, midi: note.midi, hand, measure: measureOf(note), hit: false, counted: false });
+    this.timed.push({ time, note, midi: note.midi, hand, measure: this.measureOf(note), hit: false, counted: false });
   }
 
   /**
@@ -412,6 +410,18 @@ export class PlayerAssessService implements OnDestroy {
     return timings;
   }
 
+  /**
+   * 1-based measure of a score note as printed in the score: the measure of the cursor step its onset was mapped
+   * to, as the slider, configure_practice and get_passage count them. The MIDI's own bars were counted before,
+   * with the repeats played out and the pickups and endings as bars of their own: on a score with repeats, the
+   * weak measures of a session were not the measures of the score (#536). Undefined for a note the cursor does
+   * not show (it counts in the totals only).
+   */
+  private measureOf(note: Note): number | undefined {
+    const link = this.cursorService.midiTicksToOsmdCursorIndex.get(note.ticks);
+    return link ? link.osmdMeasure + 1 : undefined;
+  }
+
   /** What went wrong in the current take: per hand, the wrong keys, early or late (see TakeMistakes). */
   mistakes(): TakeMistakes {
     this.settleTimed();
@@ -453,7 +463,7 @@ export class PlayerAssessService implements OnDestroy {
   }
 
   private countExpected(noteTimeStart: number, noteKey: NoteKey, note: Note): void {
-    const measure = measureOf(note);
+    const measure = this.measureOf(note);
     if (measure !== undefined) {
       this.measureOfKey.set(noteKey, measure);
       this.lastMeasure = measure;

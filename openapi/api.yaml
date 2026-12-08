@@ -2688,7 +2688,9 @@ components:
             measure:
               type: integer
               minimum: 1
-              description: Measure number (1-based, repeats unrolled)
+              description: >
+                Measure number, 1-based, as printed in the score (the measure range of the player counts the same way).
+                Sessions recorded before December 2026 counted the bars of the MIDI, repeats played out.
           required:
             - measure
     PracticeTake:
