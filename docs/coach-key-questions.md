@@ -39,6 +39,7 @@ The validators of the contract take flat values only, so keys are written as the
 | `from`, `to` | key names | The part of the keyboard to show (at least an octave). |
 | `checkKeys` | string (keys) | Optional expected answer: the tab shows ✓/✗ when the answer completes, and the result says `correct`. |
 | `checkMatch` | `exact` \| `pitchClass` \| `ordered` (default `exact`) | `exact`: the same keys, any order. `pitchClass`: the same note names in any octave. `ordered`: the same keys in this order. |
+| `series` | string, at most 12 items | A drill run on the tablet: items separated by `|`, each `label = keys` (`"D = D4 | F# = F#4"`). The label shows on the card with the progress (`D  2/5`); each answer is checked at once (✓/✗), the next item follows after 0.7 s, and the result gives every answer in one call. Defaults: `expect: note`, `checkMatch: pitchClass`. |
 | `timeoutSeconds` | integer 5..50 (default 30) | How long to wait in this call, `playFirst` included. |
 | `questionId` | string | Keep waiting for a question already asked (after `answered: false`); every other argument is then ignored. |
 
@@ -70,7 +71,7 @@ The validators of the contract take flat values only, so keys are written as the
 
 - `NO_ACTIVE_PLAYER`: no tab with Remote coach on, as for the other player tools.
 - `NO_MIDI_INPUT`: no keyboard connected. Ask in the chat instead, or (phase 2) let them tap the on-screen keyboard.
-- `BUSY`: the player is playing, or another question is pending (one at a time; asking anew replaces nothing).
+- `BUSY`: another question is pending (one at a time; asking anew replaces nothing). A question stops the playback itself.
 - `QUESTION_NOT_FOUND`: an unknown or finished `questionId`.
 - `AUDIO_LOCKED`: `playFirst` before the browser allowed sound; the student presses Start playback.
 - `INVALID_ARGUMENT`: a bad key name, `count` without `notes`, and so on.
@@ -175,6 +176,19 @@ Questions at the keyboard (ask_at_keyboard, with a MIDI keyboard):
 6. **Manual:** a lesson with a real assistant and a MIDI keyboard: find the notes of a chord, a hint ladder to the end, ear training with `playFirst`.
 
 Translations: the card has two buttons and an aria label, so three strings in 11 locales.
+
+### A series (drill)
+
+```json
+{ "questionId": "q3", "answered": true, "gaveUp": false, "correctCount": 4, "total": 5,
+  "series": [ { "label": "D", "expected": "D4", "played": "D5", "correct": true, "firstKeyAfterMs": 900 }, ... ] }
+```
+
+Socratic steps adapt to each answer, so they stay one call each. A drill doesn't adapt: running it on the tablet saves one assistant turn (1 to 3 s) per item, and the student keeps a steady pace. I don't know (or the lowest A) during a series ends it, with the answers so far.
+
+### Sound
+
+The A that announces a question and `playFirst` go to the student's MIDI output when there is one, so they come out of the piano, in its sound, with no browser permission needed first (no `AUDIO_LOCKED`); otherwise through the app's synth.
 
 ## 9. Decisions
 

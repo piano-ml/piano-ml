@@ -1506,6 +1506,18 @@
         <source>What you would like</source>
         <target state="translated">원하는 것</target>
       </trans-unit>
+      <trans-unit id="coach.prompt.teach_topic.title" datatype="html">
+        <source>Teach me something</source>
+        <target state="translated">무언가 가르쳐 주세요</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.teach_topic.description" datatype="html">
+        <source>A lesson by questions on one topic, answered on the keys.</source>
+        <target state="translated">한 가지 주제에 대해 질문으로 진행하는 수업, 건반으로 답합니다.</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.argument.topic" datatype="html">
+        <source>What to learn</source>
+        <target state="translated">배우고 싶은 것</target>
+      </trans-unit>
       <trans-unit id="coach.connect.tab.generic" datatype="html">
         <source>Any MCP host</source>
         <target state="translated">모든 MCP 호스트</target>

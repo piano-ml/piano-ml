@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { PlayerControlService, type Hands, type HandsMode, type LastTake, type WorkbenchHandle } from '../../desktop/service/player-control.service';
+import { PlayerControlService, type Hands, type HandsMode, type LastTake, type PlayerState, type WorkbenchHandle } from '../../desktop/service/player-control.service';
 import { type ToolArgs, ToolError } from './tool';
 import { pollUntil, sleep } from './wait';
 
@@ -13,9 +13,32 @@ const AFTER_STOP_MS = 300;
 @Injectable({ providedIn: 'root' })
 export class PlayerTools {
   private readonly control = inject(PlayerControlService);
+  /** The state as last reported to the coach: the other tools answer with what changed since. */
+  private reported: PlayerState | null = null;
 
   getPlayerState(): unknown {
-    return this.control.state();
+    return this.report(true);
+  }
+
+  /**
+   * The state for the coach: in full (get_player_state, or the first time), otherwise only the fields that changed
+   * since the last report, playing always. A lesson calls the player tools dozens of times: the whole state each
+   * time, mostly unchanged, filled the assistant's context.
+   */
+  private report(full = false): Record<string, unknown> {
+    const now = this.control.state();
+    const before = this.reported;
+    this.reported = now;
+    if (full || !before) {
+      return { ...now };
+    }
+    const changed: Record<string, unknown> = { playing: now.playing };
+    for (const key of Object.keys(now) as (keyof PlayerState)[]) {
+      if (JSON.stringify(now[key]) !== JSON.stringify(before[key])) {
+        changed[key] = now[key];
+      }
+    }
+    return changed;
   }
 
   async configurePractice(args: ToolArgs): Promise<unknown> {
@@ -67,7 +90,11 @@ export class PlayerTools {
     }
     if (has('metronome')) handle.setMetronome(args['metronome'] === true);
     if (has('showKeyboard')) handle.setKeyboardVisible(args['showKeyboard'] === true);
-    return stoppedPlayback ? { ...this.control.state(), stoppedPlayback } : this.control.state();
+    // A take in the same call: configure, play from the start of the range, and maybe wait for its end
+    if (args['play'] === true) {
+      return this.play({ restart: true, wait: args['wait'], timeoutSeconds: args['timeoutSeconds'] });
+    }
+    return stoppedPlayback ? { ...this.report(), stoppedPlayback } : this.report();
   }
 
   async play(args: ToolArgs): Promise<unknown> {
@@ -78,24 +105,24 @@ export class PlayerTools {
         'The browser needs one click from the student before sound can start. Ask them to press Start playback in the PianoML tab, then call play again.');
     }
     const restart = args['restart'] === true;
-    if (state.playing && !restart) {
-      return state;
+    if (!state.playing || restart) {
+      await handle.play(restart);
     }
-    await handle.play(restart);
-    return this.control.state();
+    // play then wait_for_take_end, in one call
+    return args['wait'] === true ? this.waitForTakeEnd(args) : this.report();
   }
 
   async stop(): Promise<unknown> {
     this.readyHandle().stop();
     await sleep(AFTER_STOP_MS);
-    return this.control.state();
+    return this.report();
   }
 
   async waitForTakeEnd(args: ToolArgs): Promise<unknown> {
     const timeoutMs = (args['timeoutSeconds'] == null ? 30 : Number(args['timeoutSeconds'])) * 1000;
     const start = this.control.state();
     if (!start.playing) {
-      return { ended: true, state: start };
+      return { ended: true, state: this.report() };
     }
     // A take ended when playback stopped or a new take was recorded: one that started at another time (two takes of
     // a loop can have exactly the same counts, so the counts alone cannot tell them apart)
@@ -104,7 +131,7 @@ export class PlayerTools {
       const now = this.control.state();
       return !now.playing || isNewTake(before, now.lastTake);
     }, timeoutMs);
-    return { ended, state: this.control.state() };
+    return { ended, state: this.report() };
   }
 
   getCurrentSession(): unknown {

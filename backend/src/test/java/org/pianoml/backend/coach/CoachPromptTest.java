@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class CoachPromptTest {
 
-  private static final List<String> IDS = List.of("coach_start", "review_progress", "practice_piece", "warm_up", "find_new_piece");
+  private static final List<String> IDS = List.of("coach_start", "review_progress", "practice_piece", "warm_up", "find_new_piece", "teach_topic");
 
   @Autowired private MockMvc mockMvc;
   @Autowired private JdbcTemplate jdbc;
@@ -73,7 +73,7 @@ class CoachPromptTest {
 
   /** The common start of every prompt: the text of coach_start up to its last paragraph. */
   @Test
-  void catalog_isPublic_cacheable_andHasTheFivePrompts() throws Exception {
+  void catalog_isPublic_cacheable_andHasTheSixPrompts() throws Exception {
     mockMvc.perform(get("/coach/prompts")).andExpect(header().string("Cache-Control", "max-age=3600, public"));
     JsonNode prompts = catalog();
     assertThat(StreamSupport.stream(prompts.spliterator(), false).map(p -> p.path("id").asText())).containsExactlyElementsOf(IDS);

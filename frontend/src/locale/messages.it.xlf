@@ -1506,6 +1506,18 @@
         <source>What you would like</source>
         <target state="translated">Cosa ti piacerebbe</target>
       </trans-unit>
+      <trans-unit id="coach.prompt.teach_topic.title" datatype="html">
+        <source>Teach me something</source>
+        <target state="translated">Insegnami qualcosa</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.teach_topic.description" datatype="html">
+        <source>A lesson by questions on one topic, answered on the keys.</source>
+        <target state="translated">Una lezione a domande su un argomento, con risposte sulla tastiera.</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.argument.topic" datatype="html">
+        <source>What to learn</source>
+        <target state="translated">Cosa vuoi imparare</target>
+      </trans-unit>
       <trans-unit id="coach.connect.tab.generic" datatype="html">
         <source>Any MCP host</source>
         <target state="translated">Qualsiasi host MCP</target>

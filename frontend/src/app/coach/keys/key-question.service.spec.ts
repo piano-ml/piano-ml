@@ -5,12 +5,14 @@ import { PlayerAudioService } from '../../desktop/service/player-audio.service';
 import { PlayerControlService } from '../../desktop/service/player-control.service';
 import type { MidiStateEvent } from '../../shared/model/webmidi';
 import { KeyQuestionService } from './key-question.service';
+import { PlayerTools } from '../tools/player-tools';
 
 /** ask_at_keyboard in the tab: the question card, the keys heard, the answer reported (docs/coach-key-questions.md). */
 describe('KeyQuestionService', () => {
   let questions: KeyQuestionService;
   let listener: ((event: MidiStateEvent) => void) | null;
-  let audio: { isUnlocked: ReturnType<typeof vi.fn>; playKeys: ReturnType<typeof vi.fn> };
+  let audio: { canPlayKeys: ReturnType<typeof vi.fn>; playKeys: ReturnType<typeof vi.fn> };
+  let stop: ReturnType<typeof vi.fn>;
   let playing: boolean;
   const device = signal('Digital piano');
   let now: number;
@@ -25,12 +27,14 @@ describe('KeyQuestionService', () => {
     device.set('Digital piano');
     now = 1000;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
-    audio = { isUnlocked: vi.fn(() => true), playKeys: vi.fn(() => ({ played: true, durationMs: 0 })) };
+    audio = { canPlayKeys: vi.fn(() => true), playKeys: vi.fn(() => ({ played: true, durationMs: 0 })) };
+    stop = vi.fn(async () => { playing = false; });
     TestBed.configureTestingModule({
       providers: [
         { provide: MidiServiceService, useValue: { inputDeviceName: device, addNoteListener: (l: (e: MidiStateEvent) => void) => { listener = l; return () => { listener = null; }; } } },
         { provide: PlayerAudioService, useValue: audio },
         { provide: PlayerControlService, useValue: { state: () => ({ playing }) } },
+        { provide: PlayerTools, useValue: { stop } },
       ],
     });
     questions = TestBed.inject(KeyQuestionService);
@@ -107,18 +111,49 @@ describe('KeyQuestionService', () => {
     expect(await second).toMatchObject({ questionId: 'q2', gaveUp: false, summary: 'A0', correct: true });
   });
 
-  it('refuses while playing, without a keyboard, a second question, a bad key, and playFirst before sound', async () => {
+  it('stops the playback itself: one call, not stop then ask', async () => {
     playing = true;
-    await expect(questions.ask({ prompt: 'x' })).rejects.toMatchObject({ code: 'BUSY' });
-    playing = false;
+    const answer = questions.ask({ expect: 'note', timeoutSeconds: 5 });
+    await Promise.resolve();
+    expect(stop).toHaveBeenCalled();
+    press(64, 3000);
+    expect(await answer).toMatchObject({ answered: true, summary: 'E4' });
+  });
+
+  it('a series: each item checked on the tablet in turn, every answer returned at once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    try {
+      const drill = questions.ask({ series: 'D = D4 | F# = F#4 | A = A4', timeoutSeconds: 30 });
+      expect(questions.view()!.prompt).toBe('D  1/3');
+      press(74, 2000); // D5: any octave by default
+      await vi.advanceTimersByTimeAsync(800);
+      expect(questions.view()!.prompt).toBe('F#  2/3');
+      press(65, 3500); // F: wrong
+      await vi.advanceTimersByTimeAsync(800);
+      press(69, 5000);
+      await vi.advanceTimersByTimeAsync(400); // the wait looks every 200 ms
+      expect(await drill).toMatchObject({
+        answered: true, gaveUp: false, correctCount: 2, total: 3,
+        series: [
+          { label: 'D', expected: 'D4', played: 'D5', correct: true },
+          { label: 'F#', expected: 'F#4', played: 'F4', correct: false },
+          { label: 'A', expected: 'A4', played: 'A4', correct: true },
+        ],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses without a keyboard, a second question, a bad key, and playFirst before sound', async () => {
     device.set('');
     await expect(questions.ask({ prompt: 'x' })).rejects.toMatchObject({ code: 'NO_MIDI_INPUT' });
     device.set('Digital piano');
     await expect(questions.ask({ prompt: 'x', highlight: 'H4' })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(questions.ask({ prompt: 'x', expect: 'note', count: 2 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-    audio.isUnlocked.mockReturnValue(false);
+    audio.canPlayKeys.mockReturnValue(false); // no MIDI output, and the browser has not allowed sound yet
     await expect(questions.ask({ prompt: 'x', playFirst: 'C4' })).rejects.toMatchObject({ code: 'AUDIO_LOCKED' });
-    audio.isUnlocked.mockReturnValue(true);
+    audio.canPlayKeys.mockReturnValue(true);
     void questions.ask({ prompt: 'first', timeoutSeconds: 5 });
     await expect(questions.ask({ prompt: 'second' })).rejects.toMatchObject({ code: 'BUSY' });
   });

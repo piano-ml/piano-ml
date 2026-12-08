@@ -4,6 +4,7 @@ import { PlayerAudioService } from '../../desktop/service/player-audio.service';
 import { PlayerControlService } from '../../desktop/service/player-control.service';
 import { ToolError, type ToolArgs } from '../tools/tool';
 import { pollUntil } from '../tools/wait';
+import { PlayerTools } from '../tools/player-tools';
 import { AnswerCollector, checkAnswer, type CheckMatch, type Expect } from './answer-collector';
 import { keyName, parseKey, pitchClassName } from './key-names';
 import { KeyQuestionView } from './key-question-view';
@@ -18,6 +19,15 @@ const TICK_MS = 50;
 export const GIVE_UP_KEY = 21;
 /** The reminder line on the card: the question itself is in the chat. */
 export const REMINDER_MAX = 80;
+/** A series: at most this many items, and the pause between two of them (the verdict shows). */
+export const SERIES_MAX = 12;
+const SERIES_GAP_MS = 700;
+
+/** One item of a series: what the tablet shows, and the expected keys. */
+interface SeriesItem {
+  label: string;
+  keys: number[];
+}
 
 interface Pending {
   id: string;
@@ -30,6 +40,11 @@ interface Pending {
   /** When the student may answer (after playFirst), performance.now() ms. */
   listenFrom: number;
   result: Record<string, unknown> | null;
+  /** A series (drill): its items, the one being answered, the answers so far; empty for one question. */
+  series: SeriesItem[];
+  index: number;
+  answers: Record<string, unknown>[];
+  newCollector: () => AnswerCollector;
   stopListening: () => void;
   timer: ReturnType<typeof setInterval>;
 }
@@ -45,6 +60,7 @@ export class KeyQuestionService implements OnDestroy {
   private readonly midi = inject(MidiServiceService);
   private readonly audio = inject(PlayerAudioService);
   private readonly control = inject(PlayerControlService);
+  private readonly player = inject(PlayerTools);
   private readonly zone = inject(NgZone);
 
   private readonly ui = inject(KeyQuestionView);
@@ -66,15 +82,16 @@ export class KeyQuestionService implements OnDestroy {
     if (this.pending && !this.pending.result) {
       throw new ToolError('BUSY', 'A question is still waiting for its answer: wait for it with its questionId.');
     }
-    if (this.control.state().playing) {
-      throw new ToolError('BUSY', 'The player is playing: call stop first.');
-    }
     if (!this.midi.inputDeviceName()) {
       throw new ToolError('NO_MIDI_INPUT', 'No MIDI keyboard is connected: ask the student in the chat instead.');
     }
     const question = this.parse(args);
-    if (question.playFirst.length > 0 && !this.audio.isUnlocked()) {
+    if (question.playFirst.length > 0 && !this.audio.canPlayKeys()) {
       throw new ToolError('AUDIO_LOCKED', 'The browser needs one click before sound: ask the student to press Start playback in PianoML.');
+    }
+    // A question stops the music itself: one call instead of stop, then ask
+    if (this.control.state().playing) {
+      await this.player.stop();
     }
     this.start(question);
     return this.wait(this.pending!.id, timeoutMs);
@@ -84,7 +101,11 @@ export class KeyQuestionService implements OnDestroy {
   giveUp(): void {
     const pending = this.pending;
     if (pending && !pending.result) {
-      this.finish(pending, { gaveUp: true });
+      if (pending.series.length > 0) {
+        this.finishSeries(pending, true);
+      } else {
+        this.finish(pending, { gaveUp: true });
+      }
     }
   }
 
@@ -115,7 +136,8 @@ export class KeyQuestionService implements OnDestroy {
         return midi;
       }));
     const one = (text: unknown, what: string): number | null => text == null ? null : groups(text, what).flat()[0] ?? null;
-    const expect = (args['expect'] ?? 'notes') as Expect;
+    // A drill answers one key per item unless told otherwise; a question waits for the notes and a pause
+    const expect = (args['expect'] ?? (args['series'] ? 'note' : 'notes')) as Expect;
     if (args['count'] != null && expect !== 'notes') {
       throw new ToolError('INVALID_ARGUMENT', "count goes with expect 'notes' only.");
     }
@@ -125,7 +147,15 @@ export class KeyQuestionService implements OnDestroy {
       throw new ToolError('INVALID_ARGUMENT', 'from and to must span at least an octave.');
     }
     const checkKeys = groups(args['checkKeys'], 'checkKeys').flat();
+    const series = String(args['series'] ?? '').split('|').map(item => item.trim()).filter(Boolean).map(item => {
+      const [label, keys] = item.includes('=') ? item.split('=', 2).map(part => part.trim()) : [item, item];
+      return { label: label.slice(0, 40), keys: groups(keys, 'series').flat() };
+    });
+    if (series.length > SERIES_MAX) {
+      throw new ToolError('INVALID_ARGUMENT', `A series has at most ${SERIES_MAX} items.`);
+    }
     return {
+      series,
       prompt: String(args['prompt'] ?? '').trim(),
       expect,
       count: args['count'] == null ? undefined : Number(args['count']),
@@ -134,6 +164,8 @@ export class KeyQuestionService implements OnDestroy {
       lowest,
       highest,
       check: checkKeys.length > 0 ? { keys: checkKeys, match: (args['checkMatch'] ?? 'exact') as CheckMatch } : null,
+      // A drill ("find these notes") takes any octave unless told otherwise
+      match: (args['checkMatch'] ?? (series.length > 0 ? 'pitchClass' : 'exact')) as CheckMatch,
       playFirst: groups(args['playFirst'], 'playFirst'),
       bpm: args['bpm'] == null ? 80 : Number(args['bpm']),
     };
@@ -148,11 +180,18 @@ export class KeyQuestionService implements OnDestroy {
     const sound = question.playFirst.length > 0
       ? this.audio.playKeys(question.playFirst, question.bpm)
       : this.audio.playKeys([[ARRIVAL_KEY]], 120, ARRIVAL_VELOCITY);
-    const collector = new AnswerCollector(question.expect, question.count, question.silenceMs);
+    const newCollector = () => new AnswerCollector(question.expect, question.count, question.silenceMs);
+    const collector = newCollector();
+    const series = question.series;
     const id = `q${++this.seq}`;
     const pending: Pending = {
-      id, collector, check: question.check, playFirst: question.playFirst, bpm: question.bpm,
-      giveUpKey: ![...question.highlight, ...(question.check?.keys ?? []), ...question.playFirst.flat()].includes(GIVE_UP_KEY),
+      id, collector, check: series.length > 0 ? { keys: series[0].keys, match: question.match } : question.check, playFirst: question.playFirst, bpm: question.bpm,
+      giveUpKey: ![...question.highlight, ...(question.check?.keys ?? []), ...question.playFirst.flat(), ...series.flatMap(item => item.keys)]
+        .includes(GIVE_UP_KEY),
+      series,
+      index: 0,
+      answers: [],
+      newCollector,
       listenFrom: performance.now() + (question.playFirst.length > 0 ? sound.durationMs : 0),
       result: null,
       stopListening: () => undefined,
@@ -162,11 +201,11 @@ export class KeyQuestionService implements OnDestroy {
     pending.stopListening = this.midi.addNoteListener(event => this.zone.run(() => this.onKey(pending, event.type, event.note, event.timeStamp)));
     this.pending = pending;
 
-    const known = [...question.highlight, ...(question.check?.keys ?? []), ...question.playFirst.flat()];
+    const known = [...question.highlight, ...(question.check?.keys ?? []), ...question.playFirst.flat(), ...series.flatMap(item => item.keys)];
     const lowest = question.lowest ?? Math.min(48, ...known.map(k => k - (k % 12)));
     const highest = question.highest ?? Math.max(84, ...known.map(k => k - (k % 12) + 11));
     this.view.set({
-      id, prompt: question.prompt.slice(0, REMINDER_MAX), hint: question.highlight.map(keyName), played: [],
+      id, prompt: series.length > 0 ? seriesPrompt(series, 0) : question.prompt.slice(0, REMINDER_MAX), hint: question.highlight.map(keyName), played: [],
       lowest: keyName(lowest), highest: keyName(highest), canReplay: question.playFirst.length > 0, verdict: undefined,
     });
   }
@@ -175,7 +214,7 @@ export class KeyQuestionService implements OnDestroy {
     const at = timeStamp ?? performance.now();
     if (pending.result || at < pending.listenFrom) return;
     if (type === 'down' && midi === GIVE_UP_KEY && pending.giveUpKey) {
-      this.finish(pending, { gaveUp: true });
+      this.giveUp();
       return;
     }
     const complete = type === 'down' ? pending.collector.down(midi, at) : pending.collector.up(midi, at);
@@ -195,6 +234,10 @@ export class KeyQuestionService implements OnDestroy {
     const played = pending.collector.played();
     const correct = pending.check ? checkAnswer(played, pending.check.keys, pending.check.match) : null;
     const firstKeyAt = pending.collector.firstKeyAt;
+    if (pending.series.length > 0) {
+      this.nextInSeries(pending, played, correct, firstKeyAt);
+      return;
+    }
     this.finish(pending, {
       gaveUp: false,
       played: played.map(group => ({ keys: group.keys.map(keyName), atMs: group.atMs, heldMs: group.heldMs })),
@@ -203,6 +246,40 @@ export class KeyQuestionService implements OnDestroy {
       firstKeyAfterMs: firstKeyAt === null ? null : Math.max(0, Math.round(firstKeyAt - pending.listenFrom)),
       correct,
     }, correct);
+  }
+
+  /**
+   * A drill: each answer is checked on the tablet (✓ or ✗), the next item follows after a short pause, and the
+   * teacher gets every answer at once, without a turn between them.
+   */
+  private nextInSeries(pending: Pending, played: ReturnType<AnswerCollector['played']>, correct: boolean | null,
+                       firstKeyAt: number | null): void {
+    const item = pending.series[pending.index];
+    pending.answers.push({
+      label: item.label,
+      expected: item.keys.map(keyName).join('+'),
+      played: played.map(group => group.keys.map(keyName).join('+')).join(' '),
+      correct,
+      firstKeyAfterMs: firstKeyAt === null ? null : Math.max(0, Math.round(firstKeyAt - pending.listenFrom)),
+    });
+    this.view.update(view => view && view.id === pending.id ? { ...view, verdict: correct } : view);
+    if (pending.index + 1 >= pending.series.length) {
+      this.finishSeries(pending, false);
+      return;
+    }
+    pending.index += 1;
+    pending.collector = pending.newCollector();
+    pending.check = { keys: pending.series[pending.index].keys, match: pending.check!.match };
+    pending.listenFrom = performance.now() + SERIES_GAP_MS;
+    setTimeout(() => this.view.update(view => view && view.id === pending.id && !pending.result
+      ? { ...view, prompt: seriesPrompt(pending.series, pending.index), played: [], verdict: undefined }
+      : view), SERIES_GAP_MS);
+  }
+
+  private finishSeries(pending: Pending, gaveUp: boolean): void {
+    const correctCount = pending.answers.filter(answer => answer['correct'] === true).length;
+    this.finish(pending, { gaveUp, series: pending.answers, correctCount, total: pending.series.length },
+      gaveUp ? null : correctCount === pending.series.length);
   }
 
   private finish(pending: Pending, answer: Record<string, unknown>, verdict: boolean | null = null): void {
@@ -222,4 +299,9 @@ export class KeyQuestionService implements OnDestroy {
     const answered = await pollUntil(() => pending.result !== null, timeoutMs);
     return answered ? pending.result : { questionId: id, answered: false };
   }
+}
+
+/** What the tablet shows for an item of a series: its label and where the student is ("D  2/5"). */
+function seriesPrompt(series: SeriesItem[], index: number): string {
+  return `${series[index].label}  ${index + 1}/${series.length}`;
 }

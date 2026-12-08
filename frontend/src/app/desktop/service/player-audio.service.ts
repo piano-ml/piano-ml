@@ -188,24 +188,42 @@ export class PlayerAudioService implements OnDestroy {
 
   /**
    * Sounds `groups` of keys (MIDI numbers), one group per beat at `bpm`, outside any score: a coach's question
-   * (ear training, the A that announces it). False when the sounds cannot play yet (see isUnlocked()). Resolves
-   * once the last group has started, with the time it lasts in ms.
+   * (ear training, the A that announces it). Through the MIDI output when the student has one, so that it comes
+   * out of their piano, in its sound, with no click needed first; otherwise through the synth, which needs the
+   * browser's permission (see isUnlocked()). Returns whether it plays and how long it lasts in ms.
    */
   playKeys(groups: number[][], bpm: number, velocity = 80): { played: boolean; durationMs: number } {
+    const beatMs = 60_000 / bpm;
+    const durationMs = Math.round(50 + groups.length * beatMs);
+    if (this.midiService.enabledOutputDevices.size > 0) {
+      const start = performance.now() + 50;
+      groups.forEach((keys, index) => {
+        const at = start + index * beatMs;
+        for (const midi of keys) {
+          this.midiService.pressOutput(midi, velocity / 127, at);
+          this.midiService.releaseOutput(midi, at + beatMs * 0.9);
+        }
+      });
+      return { played: true, durationMs };
+    }
     const context = this.audioContext;
     if (!this.isUnlocked() || !context || !this.spessasynth) {
       return { played: false, durationMs: 0 };
     }
-    const beat = 60 / bpm;
     const start = context.currentTime + 0.05;
     groups.forEach((keys, index) => {
-      const at = start + index * beat;
+      const at = start + (index * beatMs) / 1000;
       for (const midi of keys) {
         this.noteOn(SCORE_CHANNEL, midi, velocity, at);
-        this.noteOff(SCORE_CHANNEL, midi, at + beat * 0.9);
+        this.noteOff(SCORE_CHANNEL, midi, at + (beatMs * 0.9) / 1000);
       }
     });
-    return { played: true, durationMs: Math.round((0.05 + groups.length * beat) * 1000) };
+    return { played: true, durationMs };
+  }
+
+  /** Whether playKeys() can sound now: a MIDI output, or the synth allowed by the browser. */
+  canPlayKeys(): boolean {
+    return this.midiService.enabledOutputDevices.size > 0 || this.isUnlocked();
   }
 
   /**

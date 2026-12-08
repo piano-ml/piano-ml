@@ -619,7 +619,7 @@
       "player:control"
     ],
     "timeoutSeconds": 10,
-    "description": "What is on the student's music stand right now: the piece, the measure range, tempo, hands, whether it is playing, whether a MIDI keyboard is connected, and the result of the take that just ended. lastTake.mistakes tells what went wrong: per hand (expected, hit, late), the wrong keys with the closest note that was due (names with sharps: respell them in the key), and timing (keys early or late; in play-along, the mean offset in ms, negative when ahead).",
+    "description": "What is on the student's music stand right now: the piece, the measure range, tempo, hands, whether it is playing, whether a MIDI keyboard is connected, and the result of the take that just ended. lastTake.mistakes tells what went wrong: per hand (expected, hit, late), the wrong keys with the closest note that was due (names with sharps: respell them in the key), and timing (keys early or late; in play-along, the mean offset in ms, negative when ahead). The other player tools answer with only what changed since your last call (playing always, lastTake when there is a new one).",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -709,7 +709,7 @@
       "player:control"
     ],
     "timeoutSeconds": 10,
-    "description": "Set up how the loaded piece is practiced: the range of measures (1-based, inclusive, numbered as printed in the score; a repeat sign inside the range is played), the tempo (percent of the original, or beats per minute), looping, which hand the student plays (left, right, both, or listen: the app plays and nothing is measured; a score with 1 track usually has the right hand only) and how (handsMode), the metronome and the on-screen keyboard. Only the given settings change. Stops playback first if the range or loop changes.",
+    "description": "Set up how the loaded piece is practiced: the range of measures (1-based, inclusive, numbered as printed in the score; a repeat sign inside the range is played), the tempo (percent of the original, or beats per minute), looping, which hand the student plays (left, right, both, or listen: the app plays and nothing is measured; a score with 1 track usually has the right hand only) and how (handsMode), the metronome and the on-screen keyboard. Only the given settings change. Stops playback first if the range or loop changes. play true then starts the take from the first measure of the range, and wait true returns its result: a whole take in one call.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -762,6 +762,21 @@
         },
         "showKeyboard": {
           "type": "boolean"
+        },
+        "play": {
+          "type": "boolean",
+          "default": false
+        },
+        "wait": {
+          "type": "boolean",
+          "default": false,
+          "description": "With play: wait for the take's end, as wait_for_take_end"
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 50,
+          "default": 30
         }
       },
       "additionalProperties": false
@@ -774,7 +789,7 @@
       "player:control"
     ],
     "timeoutSeconds": 10,
-    "description": "Start playback with the current setup. It resumes where it stopped; pass restart true to start again from the first measure of the range. Tell the student what to do before calling it.",
+    "description": "Start playback with the current setup. It resumes where it stopped; restart true starts again from the first measure of the range. With wait true it also waits for the take's end and returns it, as wait_for_take_end does. Tell the student what to do before calling it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -782,6 +797,16 @@
           "type": "boolean",
           "default": false,
           "description": "Start again from the first measure of the range"
+        },
+        "wait": {
+          "type": "boolean",
+          "default": false
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 50,
+          "default": 30
         }
       },
       "additionalProperties": false
@@ -879,7 +904,7 @@
       "player:control"
     ],
     "timeoutSeconds": 55,
-    "description": "Listen for the student's answer on their piano keyboard: ask the question in the chat first, then call this. Their PianoML tab shows that it is listening (an A sounds), lights the hint keys and the keys they play, and you get the keys as played (in order, a chord as keys joined with +, with timing and how long they thought). Make them find things with their hands: a note, an interval, a chord, a scale, notes played back by ear (playFirst). You judge the answer; checkKeys only shows them ✓ or ✗ at once. The lowest A of the piano, or a button, means I don't know (gaveUp). Not answered within timeoutSeconds: answered is false, call again with questionId. Not while playing (stop first); needs a MIDI keyboard.",
+    "description": "Listen for the student's answer on their piano keyboard: ask the question in the chat first, then call this. Their PianoML tab shows that it is listening (an A sounds), lights the hint keys and the keys they play, and you get the keys as played (in order, a chord as keys joined with +, with timing and how long they thought). Make them find things with their hands: a note, an interval, a chord, a scale, notes played back by ear (playFirst). You judge the answer; checkKeys only shows them ✓ or ✗ at once. The lowest A of the piano, or a button, means I don't know (gaveUp). Not answered within timeoutSeconds: answered is false, call again with questionId. It stops playback first; it needs a MIDI keyboard. series runs a drill on the tablet, each item checked at once, and returns every answer in one call.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -951,6 +976,11 @@
           ],
           "default": "exact",
           "description": "exact: the same keys; pitchClass: the same notes in any octave; ordered: the same keys in this order"
+        },
+        "series": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "A drill, items separated by |, each 'label = keys' (\"D = D4 | F# = F#4\"); the label shows on the tablet. Default expect note, checkMatch pitchClass; at most 12 items"
         },
         "timeoutSeconds": {
           "type": "integer",

@@ -1506,6 +1506,18 @@
         <source>What you would like</source>
         <target state="translated">你想要的</target>
       </trans-unit>
+      <trans-unit id="coach.prompt.teach_topic.title" datatype="html">
+        <source>Teach me something</source>
+        <target state="translated">教我点什么</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.teach_topic.description" datatype="html">
+        <source>A lesson by questions on one topic, answered on the keys.</source>
+        <target state="translated">围绕一个主题的问答式课程，在琴键上作答。</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.argument.topic" datatype="html">
+        <source>What to learn</source>
+        <target state="translated">想学的内容</target>
+      </trans-unit>
       <trans-unit id="coach.connect.tab.generic" datatype="html">
         <source>Any MCP host</source>
         <target state="translated">任意 MCP 主机</target>

@@ -75,7 +75,7 @@ describe('player tools', () => {
       expect(wb.handle.setHands).toHaveBeenLastCalledWith('right', 'along');
 
       // handsMode alone: the same hands, played another way
-      expect(await data('configure_practice', { handsMode: 'wait' })).toMatchObject({ hands: 'right', handsMode: 'wait' });
+      expect(await data('configure_practice', { handsMode: 'wait' })).toMatchObject({ handsMode: 'wait' }); // hands unchanged, left out
       expect(wb.handle.setHands).toHaveBeenLastCalledWith('right', 'wait');
 
       // hands alone: waited for, as before
@@ -143,6 +143,29 @@ describe('player tools', () => {
       expect(done).toBe(false);
       await vi.advanceTimersByTimeAsync(300);
       expect(await pending).toMatchObject({ ok: true, data: { playing: false } });
+    });
+  });
+
+  describe('fewer calls, smaller answers', () => {
+    it('after get_player_state, the other tools answer with what changed only, playing always', async () => {
+      control.register(fakeWorkbench().handle);
+      const full = await data('get_player_state');
+      expect(full).toHaveProperty('item');
+      const changed = await data('configure_practice', { tempoBpm: 60 });
+      expect(Object.keys(changed).sort()).toEqual(['playing', 'tempo']);
+      expect(await data('get_player_state')).toHaveProperty('item'); // in full again
+    });
+
+    it('a whole take in one call: configure_practice with play and wait returns its result', async () => {
+      vi.useFakeTimers();
+      const wb = fakeWorkbench();
+      control.register(wb.handle);
+      const take = call('configure_practice', { fromMeasure: 1, toMeasure: 2, play: true, wait: true, timeoutSeconds: 30 });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(wb.handle.play).toHaveBeenLastCalledWith(true); // from the start of the range
+      wb.state.lastTake = { startedAt: '2026-12-09T10:00:00.000Z', measureStart: 1, measureEnd: 2, completed: true, tempoFactor: 1, hands: 'both', notesExpected: 4, notesHit: 4, notesWrong: 0, onsets: 4, waits: 0, accuracy: 1, flow: 1 };
+      await vi.advanceTimersByTimeAsync(400);
+      expect(await take).toMatchObject({ ok: true, data: { ended: true, state: { lastTake: { notesHit: 4 } } } });
     });
   });
 

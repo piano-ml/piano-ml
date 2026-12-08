@@ -43,7 +43,8 @@ public class BrowserToolHandlers {
 
   /** How long the bridge waits for the tab's answer. */
   static int waitSeconds(CoachToolDefinition tool, Map<String, Object> arguments) {
-    if (WAITING_TOOLS.contains(tool.name())) {
+    // play and configure_practice with wait: true also wait for the take's end in the tab
+    if (WAITING_TOOLS.contains(tool.name()) || Boolean.TRUE.equals(arguments.get("wait"))) {
       Object timeout = arguments.get("timeoutSeconds");
       int seconds = timeout instanceof Number n ? n.intValue() : DEFAULT_TAKE_WAIT_SECONDS;
       return seconds + WAIT_MARGIN_SECONDS;
