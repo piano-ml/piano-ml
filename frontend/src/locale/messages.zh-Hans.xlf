@@ -262,6 +262,42 @@
         <source>Open scores and start or stop the player in a tab where you turned on Remote coach.</source>
         <target state="translated">在你开启远程教练的标签页中打开乐谱，并开始或停止播放器。</target>
       </trans-unit>
+      <trans-unit id="coach.grants.scope.notes" datatype="html">
+        <source>Coach notes</source>
+        <target state="translated">教练笔记</target>
+      </trans-unit>
+      <trans-unit id="coach.grants.scope.notes.hint" datatype="html">
+        <source>Keep short notes about your goals and progress, and read them back in later conversations. You can read and delete them here.</source>
+        <target state="translated">记录关于你的目标和进展的简短笔记，并在之后的对话中读取。你可以在这里查看和删除。</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.title" datatype="html">
+        <source>Coach notes</source>
+        <target state="translated">教练笔记</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.intro" datatype="html">
+        <source>What your AI coaches wrote down to remember about you. Coaches with the Coach notes permission read the newest ones at the start of each conversation.</source>
+        <target state="translated">你的 AI 教练为记住你而写下的内容。拥有“教练笔记”权限的教练会在每次对话开始时读取最新的笔记。</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.empty" datatype="html">
+        <source>No notes yet.</source>
+        <target state="translated">还没有笔记。</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.delete" datatype="html">
+        <source>Delete</source>
+        <target state="translated">删除</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.deleteAll" datatype="html">
+        <source>Delete all</source>
+        <target state="translated">全部删除</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.deleteAll.confirm" datatype="html">
+        <source>Delete every note? Your coaches will forget them.</source>
+        <target state="translated">删除所有笔记？你的教练将忘记它们。</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.error" datatype="html">
+        <source>The notes could not be deleted. Try again later.</source>
+        <target state="translated">无法删除笔记。请稍后再试。</target>
+      </trans-unit>
       <trans-unit id="coach.grants.error.tooMany" datatype="html">
         <source>You already have 5 active accesses. Revoke one first.</source>
         <target state="translated">你已有 5 个有效的访问权限。请先撤销一个。</target>

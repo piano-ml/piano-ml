@@ -1361,6 +1361,56 @@ paths:
           description: Not logged in
         '404':
           description: No such grant for this user
+  /account/coach-notes:
+    get:
+      operationId: accountCoachNotesGet
+      tags:
+        - accountGrants
+      summary: The notes AI coaches kept about the user (coach, issue #414), newest first
+      description: >
+        Written by assistants connected with the notes:write scope, at most 50 per user (the oldest go first).
+        Requires the cookie session.
+      responses:
+        '200':
+          description: Notes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CoachNoteApiInfo'
+        '401':
+          description: Not logged in
+    delete:
+      operationId: accountCoachNotesDelete
+      tags:
+        - accountGrants
+      summary: Delete all the user's coach notes
+      responses:
+        '204':
+          description: Notes deleted
+        '401':
+          description: Not logged in
+  /account/coach-notes/{id}:
+    delete:
+      operationId: accountCoachNotesIdDelete
+      tags:
+        - accountGrants
+      summary: Delete one of the user's coach notes
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Note deleted
+        '401':
+          description: Not logged in
+        '404':
+          description: No such note for this user
 
   /coach/bridge/ticket:
     post:
@@ -3016,7 +3066,23 @@ components:
           $ref: '#/components/schemas/PracticeLevel'
     CoachGrantScope:
       type: string
-      enum: [practice:read, scores:read, player:control]
+      enum: [practice:read, scores:read, player:control, notes:write]
+    CoachNoteApiInfo:
+      type: object
+      description: A note an AI coach kept about the user, read back by coaches in later conversations.
+      properties:
+        id:
+          type: string
+          format: uuid
+        text:
+          type: string
+        clientName:
+          type: string
+          description: The name of the access (tool or application) that wrote it
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, text, clientName, createdAt]
     CoachGrantApiInfo:
       type: object
       description: An access grant for an external tool. Never carries the token.

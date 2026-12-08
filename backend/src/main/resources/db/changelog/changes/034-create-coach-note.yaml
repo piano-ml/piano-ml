@@ -1,0 +1,38 @@
+# Notes an AI coach keeps about its student (coach, issue #414): goals, what was assigned, what to watch. Written
+# through the MCP tools of a grant with the notes:write scope, read back by the next conversation, listed and
+# deleted on the account page. At most 50 per user (the service drops the oldest). Rows go away with their user.
+databaseChangeLog:
+  - changeSet:
+      id: 034-1-create-coach-note
+      author: pianoml
+      changes:
+        - createTable:
+            schemaName: pianoml
+            tableName: coach_note
+            columns:
+              - column: { name: id, type: UUID, constraints: { nullable: false } }
+              - column: { name: user_id, type: UUID, constraints: { nullable: false } }
+              - column: { name: text, type: VARCHAR(500), constraints: { nullable: false } }
+              - column: { name: client_name, type: VARCHAR(80), constraints: { nullable: false } }
+              - column: { name: created_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+        - addPrimaryKey:
+            schemaName: pianoml
+            tableName: coach_note
+            columnNames: id
+            constraintName: pk_coach_note
+        - addForeignKeyConstraint:
+            baseTableSchemaName: pianoml
+            baseTableName: coach_note
+            baseColumnNames: user_id
+            constraintName: fk_coach_note_user
+            referencedTableSchemaName: pianoml
+            referencedTableName: user
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            schemaName: pianoml
+            tableName: coach_note
+            indexName: idx_coach_note_user_created
+            columns:
+              - column: { name: user_id }
+              - column: { name: created_at }

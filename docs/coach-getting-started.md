@@ -105,7 +105,7 @@ For assistants configured with a server address and a header.
 **1. Create an access.** On PianoML, open the account page, then **Access for external tools → New access**.
 
 - **Name of the tool**: for example `Cursor on my laptop`, to recognize it later.
-- **What it can do**: Practice history, Score library, Player (see [What the coach can see and do](#what-the-coach-can-see-and-do)).
+- **What it can do**: Practice history, Score library, Player, Coach notes (see [What the coach can see and do](#what-the-coach-can-see-and-do)).
 - **Expires after**: 30, 90, 180 or 365 days.
 
 Choose **Create**, then copy the token (it starts with `pml_`). **It is shown only once**: if you lose it, revoke the access and create a new one.
@@ -184,6 +184,7 @@ You choose this when you approve an assistant or create an access:
 | **Practice history** | Read your sessions, accuracy, streaks and level |
 | **Score library** | Search and read the scores of the library |
 | **Player** | Open scores and start or stop the player in a tab where you turned on Remote coach |
+| **Coach notes** | Keep short notes about your goals and what it asked you to practice, to remember them next time. You can read and delete them on the account page (AI tab) |
 
 The assistant never sees your password or your email, and cannot change your account, your scores or your playlists.
 

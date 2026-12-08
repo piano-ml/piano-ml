@@ -8,6 +8,7 @@ import type { PlayConfiguration } from '../model/model';
 import { studentHands } from '../model/hand-mode';
 import { AssessCounters, AssessSnapshot, PlayerAssessService } from './player-assess.service';
 import type { CurrentSession } from './player-control.service';
+import type { TakeMistakes } from './take-mistakes';
 import { accuracyOf, flowOf, lastTakeOf } from './take-stats';
 
 /** What is on the music stand: a library score, or an exercise identified by its stable keys. */
@@ -139,6 +140,8 @@ export class PracticeSessionRecorder implements OnDestroy {
    * remote control (issue #414) for immediate feedback.
    */
   readonly lastTake = signal<PracticeTake | null>(null);
+  /** What went wrong in lastTake (browser only, not sent): read by the coach with it. */
+  readonly lastMistakes = signal<TakeMistakes | null>(null);
   /** The take before lastTake on the same bars with the same hands, assessed; null when there is none. */
   readonly previousTake = signal<PracticeTake | null>(null);
   /** The session's latest assessed take of each bars and hands (see takeKey()): not capped, as takes are. */
@@ -164,6 +167,7 @@ export class PracticeSessionRecorder implements OnDestroy {
   setItem(item: PracticeItem | null, measureTotal?: number): void {
     this.endSession('left');
     this.lastTake.set(null);
+    this.lastMistakes.set(null);
     this.previousTake.set(null);
     this.item = item;
     this.measureTotal = measureTotal;
@@ -247,6 +251,7 @@ export class PracticeSessionRecorder implements OnDestroy {
     }
     this.activity();
     const snapshot = assessedTake(this.assess.snapshot());
+    const mistakes = this.assess.mistakes();
     this.take = null;
     this.stopCheckpoints();
 
@@ -266,6 +271,7 @@ export class PracticeSessionRecorder implements OnDestroy {
     if (session.takes.length < MAX_TAKES) {
       session.takes.push(apiTake);
     }
+    this.lastMistakes.set(apiTake.notesExpected ? mistakes : null);
     this.lastTake.set(apiTake);
     this.flush(completed ? 'ended' : 'stopped');
   }

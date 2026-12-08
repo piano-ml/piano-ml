@@ -32,7 +32,7 @@ class CoachOAuthDiscoveryTest {
 
   private static final String CHALLENGE = "Bearer realm=\"PianoML\", "
     + "resource_metadata=\"https://api.pianoml.org/.well-known/oauth-protected-resource/mcp\", "
-    + "scope=\"practice:read scores:read player:control\"";
+    + "scope=\"practice:read scores:read player:control notes:write\"";
 
   @Autowired private MockMvc mockMvc;
 
@@ -49,7 +49,7 @@ class CoachOAuthDiscoveryTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.resource").value("https://api.pianoml.org/mcp"))
         .andExpect(jsonPath("$.authorization_servers", contains("https://api.pianoml.org")))
-        .andExpect(jsonPath("$.scopes_supported", contains("practice:read", "scores:read", "player:control")))
+        .andExpect(jsonPath("$.scopes_supported", contains("practice:read", "scores:read", "player:control", "notes:write")))
         .andExpect(jsonPath("$.bearer_methods_supported", contains("header")));
     }
   }
@@ -70,7 +70,7 @@ class CoachOAuthDiscoveryTest {
       .andExpect(jsonPath("$.client_id_metadata_document_supported").value(true))
       .andExpect(jsonPath("$.authorization_response_iss_parameter_supported").value(true))
       .andExpect(jsonPath("$.scopes_supported",
-        contains("practice:read", "scores:read", "player:control", "offline_access")));
+        contains("practice:read", "scores:read", "player:control", "notes:write", "offline_access")));
   }
 
   @Test

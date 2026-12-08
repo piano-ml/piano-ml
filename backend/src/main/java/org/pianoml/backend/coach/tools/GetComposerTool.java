@@ -19,7 +19,10 @@ public class GetComposerTool implements CoachToolHandler {
   private final CoachRows rows;
   private final LibraryData library;
 
+  private final SearchComposersTool search;
+
   public GetComposerTool(CoachRows rows, LibraryData library) {
+    this.search = new SearchComposersTool(rows, library);
     this.rows = rows;
     this.library = library;
   }
@@ -31,12 +34,19 @@ public class GetComposerTool implements CoachToolHandler {
 
   @Override
   public Object execute(GrantPrincipal principal, Map<String, Object> arguments) {
-    String slug = new CoachArgs(arguments).string("slug");
+    CoachArgs args = new CoachArgs(arguments);
+    if (args.has("query") == args.has("slug")) {
+      throw CoachToolException.invalidArgument("Give either query (to find composers) or slug (one composer).");
+    }
+    if (args.has("query")) {
+      return search.execute(principal, arguments);
+    }
+    String slug = args.string("slug");
     AuthorWithScoreCount found = library.composers(rows.user(principal), 0, 1, null, slug, null, null).stream()
       .filter(c -> c.getAuthor() != null && slug.equals(c.getAuthor().getSlug()))
       .findFirst()
       .orElseThrow(() -> new CoachToolException("COMPOSER_NOT_FOUND",
-        "No composer with this slug in the library. Use search_composers to find one."));
+        "No composer with this slug in the library. Use get_composer with query to find one."));
     AuthorApiInfo a = found.getAuthor();
     Map<String, Object> data = new LinkedHashMap<>();
     data.put("name", CoachRows.cut(a.getName(), CoachRows.TEXT_CAP));

@@ -314,6 +314,32 @@ describe('PlayerAssessService', () => {
     });
   });
 
+  describe('mistakes, for the coach', () => {
+    it('wait mode: a wrong key with the note due closest to it, per hand; a key played early is taken back', () => {
+      assess.learnExpectation(1, 2, note(66), 'rh'); // F#4 due
+      assess.getNewActual(1, played(65)); // F4: the sharp forgotten
+      assess.getNewActual(1, played(66));
+      const early = assess.getNewActual(1, played(67))!.badToken; // G4, before its note
+      assess.learnExpectation(2, 3, note(67, 480), 'rh'); // the note comes: G4 was played early
+      expect(early).not.toBeNull();
+      const mistakes = assess.mistakes();
+      expect(mistakes.wrongKeys).toEqual([{ played: 'F4', near: 'F#4', count: 1 }]);
+      expect(mistakes.hands.right).toMatchObject({ expected: 2, hit: 2 });
+      expect(mistakes.timing.early).toBe(1);
+    });
+
+    it('play-along: how far from its time each note was hit', () => {
+      const at = (midi: number) => ({ midi, ticks: 0, bars: 0 }) as Note;
+      assess.expectTimed(2, at(60), 'lh');
+      assess.expectTimed(3, at(62), 'lh');
+      assess.playTimed(2 + 0.1, 60); // 100 ms late
+      assess.playTimed(3 + 0.02, 62);
+      const mistakes = assess.mistakes();
+      expect(mistakes.timing.meanOffsetMs).toBe(60);
+      expect(mistakes.hands.left).toEqual({ expected: 2, hit: 2, late: 1 });
+    });
+  });
+
   it('reset() starts a fresh assessment', () => {
     assess.learnExpectation(1, 2, note(60), 'rh');
     assess.getNewActual(1, played(61, 1));

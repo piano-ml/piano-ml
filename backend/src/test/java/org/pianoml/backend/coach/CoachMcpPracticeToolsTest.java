@@ -45,11 +45,11 @@ class CoachMcpPracticeToolsTest {
   /** Every tool of the contract is served since phase 9: the server tools and the browser tools. */
   private static final List<String> SERVER_TOOLS = List.of("get_context", "get_practice_summary", "get_practice_calendar",
     "list_practiced_items", "get_item_progress", "get_weak_spots", "get_key_stats", "get_practice_sessions", "get_practice_session",
-    "search_scores", "get_score", "get_score_harmony", "get_score_videos", "list_my_scores", "list_composers",
-    "search_composers", "get_composer", "list_genres", "list_keys", "recommend_scores",
+    "search_scores", "get_score", "get_score_harmony", "get_passage", "get_score_videos", "list_my_scores",
+    "get_composer", "browse_library", "recommend_scores",
     "get_player_state", "list_exercises", "open_score", "open_exercise", "configure_practice", "play", "stop",
-    "wait_for_take_end", "get_current_session", "navigate");
-  private static final List<String> ALL_SCOPES = List.of("practice:read", "scores:read", "player:control");
+    "wait_for_take_end", "get_current_session", "navigate", "save_coach_note", "delete_coach_note");
+  private static final List<String> ALL_SCOPES = List.of("practice:read", "scores:read", "player:control", "notes:write");
 
   @Autowired private MockMvc mockMvc;
   @Autowired private JdbcTemplate jdbc;
@@ -243,7 +243,7 @@ class CoachMcpPracticeToolsTest {
     JsonNode context = data("get_context", Map.of());
     assertThat(context.path("user").path("name").asText()).isEqualTo(student.getName());
     assertThat(context.path("user").has("email")).isFalse();
-    assertThat(context.path("grant").path("scopes").toString()).isEqualTo("[\"player:control\",\"practice:read\",\"scores:read\"]");
+    assertThat(context.path("grant").path("scopes").toString()).isEqualTo("[\"notes:write\",\"player:control\",\"practice:read\",\"scores:read\"]");
     assertThat(context.path("grant").path("expiresAt").asText()).isNotBlank();
     assertThat(context.path("timeZone").asText()).isEqualTo("Europe/Paris");
     assertThat(context.has("level")).isTrue();
@@ -266,6 +266,33 @@ class CoachMcpPracticeToolsTest {
     JsonNode refused = mcp.call(libraryOnly, "get_practice_summary", Map.of());
     assertThat(refused.path("code").asText()).isEqualTo("FORBIDDEN_SCOPE");
     assertThat(refused.path("message").asText()).contains("practice:read");
+  }
+
+  // --- coach notes -----------------------------------------------------------------------------------------------
+
+  @Test
+  void coachNotes_savedReadBackInTheContext_deleted_andOnlyTheStudents() throws Exception {
+    JsonNode saved = data("save_coach_note", Map.of("text", "  Goal: Clair de lune by June.  "));
+    String noteId = saved.path("noteId").asText();
+    JsonNode notes = data("get_context", Map.of()).path("notes");
+    assertThat(notes.get(0).path("text").asText()).isEqualTo("Goal: Clair de lune by June.");
+    assertThat(notes.get(0).path("noteId").asText()).isEqualTo(noteId);
+    assertThat(notes.get(0).path("date").asText()).matches("\\d{4}-\\d{2}-\\d{2}");
+
+    String other = token(newUser(), ALL_SCOPES);
+    assertThat(mcp.data(other, "get_context", Map.of()).path("notes")).isEmpty();
+    assertThat(mcp.call(other, "delete_coach_note", Map.of("noteId", noteId)).path("code").asText()).isEqualTo("NOTE_NOT_FOUND");
+
+    assertThat(data("delete_coach_note", Map.of("noteId", noteId)).path("deleted").asBoolean()).isTrue();
+    assertThat(data("get_context", Map.of()).path("notes")).isEmpty();
+    assertThat(mcp.call(token, "save_coach_note", Map.of("text", " ")).path("code").asText()).isEqualTo("INVALID_ARGUMENT");
+  }
+
+  @Test
+  void coachNotes_needTheirScope_andTheContextLeavesThemOut() throws Exception {
+    String withoutNotes = token(student, List.of("practice:read", "scores:read"));
+    assertThat(mcp.data(withoutNotes, "get_context", Map.of()).has("notes")).isFalse();
+    assertThat(mcp.call(withoutNotes, "save_coach_note", Map.of("text", "x")).path("code").asText()).isEqualTo("FORBIDDEN_SCOPE");
   }
 
   // --- practice tools ---------------------------------------------------------------------------------------------

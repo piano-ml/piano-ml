@@ -262,6 +262,42 @@
         <source>Open scores and start or stop the player in a tab where you turned on Remote coach.</source>
         <target state="translated">Ouvrir des partitions et lancer ou arrêter le lecteur dans un onglet où vous avez activé le coach à distance.</target>
       </trans-unit>
+      <trans-unit id="coach.grants.scope.notes" datatype="html">
+        <source>Coach notes</source>
+        <target state="translated">Notes du coach</target>
+      </trans-unit>
+      <trans-unit id="coach.grants.scope.notes.hint" datatype="html">
+        <source>Keep short notes about your goals and progress, and read them back in later conversations. You can read and delete them here.</source>
+        <target state="translated">Garder de courtes notes sur vos objectifs et vos progrès, et les relire lors des conversations suivantes. Vous pouvez les lire et les supprimer ici.</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.title" datatype="html">
+        <source>Coach notes</source>
+        <target state="translated">Notes du coach</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.intro" datatype="html">
+        <source>What your AI coaches wrote down to remember about you. Coaches with the Coach notes permission read the newest ones at the start of each conversation.</source>
+        <target state="translated">Ce que vos coachs IA ont noté pour se souvenir de vous. Les coachs qui ont la permission Notes du coach lisent les plus récentes au début de chaque conversation.</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.empty" datatype="html">
+        <source>No notes yet.</source>
+        <target state="translated">Aucune note pour l’instant.</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.delete" datatype="html">
+        <source>Delete</source>
+        <target state="translated">Supprimer</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.deleteAll" datatype="html">
+        <source>Delete all</source>
+        <target state="translated">Tout supprimer</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.deleteAll.confirm" datatype="html">
+        <source>Delete every note? Your coaches will forget them.</source>
+        <target state="translated">Supprimer toutes les notes ? Vos coachs les oublieront.</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.error" datatype="html">
+        <source>The notes could not be deleted. Try again later.</source>
+        <target state="translated">Les notes n'ont pas pu être supprimées. Réessayez plus tard.</target>
+      </trans-unit>
       <trans-unit id="coach.grants.error.tooMany" datatype="html">
         <source>You already have 5 active accesses. Revoke one first.</source>
         <target state="translated">Vous avez déjà 5 accès actifs. Révoquez-en un d'abord.</target>

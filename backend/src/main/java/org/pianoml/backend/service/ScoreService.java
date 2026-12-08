@@ -432,6 +432,12 @@ public class ScoreService {
     return findZipEntry(score, name -> !isOriginalEntry(name) && name.endsWith(type)).map(ScoreFile::content);
   }
 
+  /** The generated MusicXML of a score (its zip's {@code score.musicxml}), empty when the score or the file is missing. */
+  public Optional<byte[]> getMusicXml(UUID scoreId) throws IOException {
+    Optional<Score> score = scoreRepository.findById(scoreId);
+    return score.isEmpty() ? Optional.empty() : getAttachmentFromScore(score.get(), "musicxml");
+  }
+
   /** The file uploaded at import, as kept in the score zip ({@code ori.<ext>}). */
   public Optional<ScoreFile> getOriginalFromScore(Score score) throws IOException {
     return findZipEntry(score, ScoreService::isOriginalEntry);

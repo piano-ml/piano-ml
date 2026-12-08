@@ -39,6 +39,7 @@ model/coachGrantApiInfo.ts
 model/coachGrantCreate.ts
 model/coachGrantCreated.ts
 model/coachGrantScope.ts
+model/coachNoteApiInfo.ts
 model/coachPrompt.ts
 model/coachPromptArgument.ts
 model/errorApiInfo.ts

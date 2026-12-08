@@ -38,14 +38,14 @@ import java.util.regex.Pattern;
 public class CoachGrantService {
 
   public static final String TOKEN_PREFIX = "pml_";
-  public static final Set<String> SCOPES = Set.of("practice:read", "scores:read", "player:control");
+  public static final Set<String> SCOPES = Set.of("practice:read", "scores:read", "player:control", "notes:write");
   public static final int MAX_LIVE_GRANTS = 5;
   public static final int MAX_NAME_LENGTH = 80;
   public static final int DEFAULT_EXPIRY_DAYS = 90;
   public static final int MAX_EXPIRY_DAYS = 365;
   /** An OAuth grant lasts this long from consent, whatever its refresh tokens do (docs/coach-oauth-design.md 2.4). */
   public static final int OAUTH_GRANT_DAYS = 365;
-  private static final List<String> SCOPES_ORDER = List.of("practice:read", "scores:read", "player:control");
+  private static final List<String> SCOPES_ORDER = List.of("practice:read", "scores:read", "player:control", "notes:write");
   /** Expired or revoked grants are kept this long (the account page still lists them), then deleted. */
   static final Duration KEEP_STALE = Duration.ofDays(30);
   /** {@code last_used_at} is written at most this often per grant. */

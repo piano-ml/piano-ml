@@ -6,13 +6,12 @@ import org.pianoml.backend.coach.CoachToolHandler;
 import org.pianoml.backend.entity.User;
 import org.pianoml.backend.model.*;
 import org.pianoml.backend.security.GrantPrincipal;
-import org.springframework.stereotype.Component;
 
 import java.util.*;
 
 /** Tool 16, search_composers: by part of the name, at most 20. */
-@Component
-public class SearchComposersTool implements CoachToolHandler {
+/* Not a registered tool since the merge of the library browsing tools: served through browse_library or get_composer. */
+class SearchComposersTool implements CoachToolHandler {
 
   private final CoachRows rows;
   private final LibraryData library;

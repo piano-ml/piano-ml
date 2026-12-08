@@ -12,7 +12,8 @@
 export const CoachGrantScope = {
     PracticeRead: 'practice:read',
     ScoresRead: 'scores:read',
-    PlayerControl: 'player:control'
+    PlayerControl: 'player:control',
+    NotesWrite: 'notes:write'
 } as const;
 export type CoachGrantScope = typeof CoachGrantScope[keyof typeof CoachGrantScope];
 

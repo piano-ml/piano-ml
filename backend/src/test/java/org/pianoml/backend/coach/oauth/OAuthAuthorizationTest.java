@@ -263,7 +263,7 @@ class OAuthAuthorizationTest {
     String id = requestId(p);
     Map<String, Object> row = jdbc.queryForMap("SELECT * FROM pianoml.coach_oauth_request WHERE id_hash = ?", OAuthSecrets.hash(id));
     assertThat(row.get("resource")).isEqualTo("https://api.pianoml.org/mcp");
-    assertThat(row.get("scopes")).isEqualTo("practice:read scores:read player:control");
+    assertThat(row.get("scopes")).isEqualTo("practice:read scores:read player:control notes:write");
     assertThat(row.get("state")).isNull();
 
     Map<String, String> offline = params();

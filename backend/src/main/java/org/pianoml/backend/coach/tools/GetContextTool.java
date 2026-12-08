@@ -1,6 +1,7 @@
 package org.pianoml.backend.coach.tools;
 
 import org.pianoml.backend.coach.CoachToolHandler;
+import org.pianoml.backend.service.CoachNoteService;
 import org.pianoml.backend.coach.bridge.PlayerBridge;
 import org.pianoml.backend.entity.CoachGrant;
 import org.pianoml.backend.entity.PracticeSession;
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 
-/** Tool 1, get_context: who the student is, what this connection may do, their level and last sessions, connected tabs. */
+/** Tool 1, get_context: who the student is, what this connection may do, their level and last sessions, the coach's notes, connected tabs. */
 @Component
 public class GetContextTool implements CoachToolHandler {
 
@@ -26,9 +27,15 @@ public class GetContextTool implements CoachToolHandler {
   private final CoachGrantRepository grants;
   private final Clock clock;
   private final PlayerBridge bridge;
+  private final CoachNoteService notes;
 
-  public GetContextTool(CoachRows rows, PracticeData practice, CoachGrantRepository grants, Clock clock, PlayerBridge bridge) {
+  /** The notes a conversation starts with: the newest. */
+  static final int NOTES_IN_CONTEXT = 10;
+
+  public GetContextTool(CoachRows rows, PracticeData practice, CoachGrantRepository grants, Clock clock, PlayerBridge bridge,
+                        CoachNoteService notes) {
     this.bridge = bridge;
+    this.notes = notes;
     this.rows = rows;
     this.practice = practice;
     this.grants = grants;
@@ -62,6 +69,12 @@ public class GetContextTool implements CoachToolHandler {
       data.put("level", levelMap);
       // The opening of every coaching conversation, in this first call: no get_practice_sessions round trip
       data.put("recentSessions", latest.stream().map(practice::toApiInfo).map(rows::sessionBrief).toList());
+    }
+    if (principal.hasScope("notes:write")) {
+      data.put("notes", notes.latest(user.getId(), NOTES_IN_CONTEXT).stream().map(note -> Map.of(
+        "noteId", note.getId().toString(),
+        "date", note.getCreatedAt().toLocalDate().toString(),
+        "text", note.getText())).toList());
     }
     if (principal.hasScope("player:control")) {
       data.put("player", Map.of("connectedTabs", bridge.connectedTabs(user.getId())));
