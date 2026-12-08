@@ -198,7 +198,7 @@
     <dependency>
       <groupId>com.google.cloud</groupId>
       <artifactId>google-cloud-run</artifactId>
-      <version>0.103.0</version>
+      <version>0.104.0</version>
     </dependency>
     <dependency>
       <groupId>com.google.apis</groupId>
