@@ -40,6 +40,13 @@ export const PLAYBACK_LOOKAHEAD_S = 0.03;
  */
 const WAIT_RESUME_MARGIN_S = 0.005;
 
+/** What catchUpClock() uses of the transport's private Tone.Clock (tone 15). */
+interface ToneClockInternals {
+  _lastUpdate?: number;
+  _tickSource?: { forEachTickBetween?: (from: number, to: number, fn: (time: number, ticks: number) => void) => void };
+  callback?: (time: number, ticks: number) => void;
+}
+
 /**
  * Notes are put on the transport this far ahead of it, topped up every SCHEDULE_REFILL_S: Play no longer schedules
  * every event of a long score at once (2 per note, plus Tone's timeline growing with them).
@@ -536,7 +543,30 @@ export class PlayerAudioService implements OnDestroy {
     const resumeAt = transport.context.currentTime + WAIT_RESUME_MARGIN_S;
     const at = this.waitPauseAt === Infinity ? undefined : Math.max(resumeAt, this.waitPauseAt + 0.001);
     this.waitPauseAt = Infinity;
-    this.ngZone.runOutsideAngular(() => transport.start(at));
+    this.ngZone.runOutsideAngular(() => {
+      transport.start(at);
+      if (at !== undefined) {
+        this.catchUpClock(at);
+      }
+    });
+  }
+
+  /**
+   * Tone's clock has already gone through its ticks up to its last update, about a lookahead ahead of the audio
+   * clock, and never goes back: a transport started before that ran from there, the ticks in between lost. Those
+   * are the first ones after a wait-mode pause, with the other hand's notes of the awaited onset (#549): the first
+   * tick is on `at` itself. They are fired at once, their times all still ahead, as the clock's loop does (not the
+   * loop itself, which would emit the start again). Tone's private fields: none of its public API starts the
+   * transport before now().
+   */
+  private catchUpClock(at: number): void {
+    const clock = (this.transport() as unknown as { _clock?: ToneClockInternals })._clock;
+    const lastUpdate = clock?._lastUpdate ?? 0;
+    const callback = clock?.callback?.bind(clock);
+    if (!clock?._tickSource?.forEachTickBetween || !callback || lastUpdate <= at) {
+      return;
+    }
+    clock._tickSource.forEachTickBetween(at, lastUpdate, callback);
   }
 
   /**
