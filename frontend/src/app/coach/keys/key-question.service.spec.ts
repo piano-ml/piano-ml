@@ -145,6 +145,47 @@ describe('KeyQuestionService', () => {
     }
   });
 
+  it('a hint ladder: wrong, hear the difference, a narrower keyboard with a lit key, then the same from another key', async () => {
+    const chord = async (keys: number[], at: number) => {
+      keys.forEach((k, i) => press(k, at + i * 10));
+      keys.forEach(k => release(k, at + 400));
+    };
+    // Diagnose: the answer comes back as played, judged
+    let answer = questions.ask({ expect: 'chord', checkKeys: 'D4+F#4+A4', checkMatch: 'pitchClass', timeoutSeconds: 5 });
+    await chord([62, 65, 69], 2000);
+    expect(await answer).toMatchObject({ summary: 'D4+F4+A4', correct: false });
+
+    // Hear the difference: theirs, then the right one; keys during the playback are not the answer; Hear it again
+    audio.playKeys.mockReturnValue({ played: true, durationMs: 1500 });
+    now = 3000;
+    answer = questions.ask({ playFirst: 'D4+F4+A4 D4+F#4+A4', expect: 'chord', checkKeys: 'D4+F#4+A4', timeoutSeconds: 5 });
+    expect(audio.playKeys).toHaveBeenLastCalledWith([[62, 65, 69], [62, 66, 69]], 80);
+    now = 4600;
+    questions.replay();
+    await chord([62, 65, 69], 5000); // during the second playback: ignored
+    await chord([62, 66, 69], 6200);
+    expect(await answer).toMatchObject({ summary: 'D4+F#4+A4', correct: true });
+
+    // A smaller question: the keyboard narrowed, a key lit, and still shown when lit or played outside it
+    now = 7000;
+    answer = questions.ask({ from: 'C4', to: 'C5', highlight: 'D4', expect: 'note', checkKeys: 'F#4', timeoutSeconds: 5 });
+    expect(questions.view()).toMatchObject({ lowest: 'C4', highest: 'C5', hint: ['D4'] });
+    press(54, 9000); // F#3, below the keyboard shown
+    expect(questions.view()).toMatchObject({ lowest: 'C3', highest: 'C5', played: ['F#3'] });
+    expect(await answer).toMatchObject({ summary: 'F#3', correct: false });
+    now = 10000;
+    answer = questions.ask({ from: 'C4', to: 'C5', highlight: 'G3', expect: 'note', timeoutSeconds: 5 });
+    expect(questions.view()).toMatchObject({ lowest: 'C3', highest: 'C5' });
+    press(21, 11000); // the lowest A: I don't know
+    expect(await answer).toMatchObject({ gaveUp: true });
+
+    // The same from another key
+    now = 12000;
+    answer = questions.ask({ expect: 'chord', checkKeys: 'G4+B4+D5', checkMatch: 'pitchClass', timeoutSeconds: 5 });
+    await chord([67, 71, 74], 13000);
+    expect(await answer).toMatchObject({ summary: 'G4+B4+D5', correct: true });
+  });
+
   it('refuses without a keyboard, a second question, a bad key, and playFirst before sound', async () => {
     device.set('');
     await expect(questions.ask({ prompt: 'x' })).rejects.toMatchObject({ code: 'NO_MIDI_INPUT' });

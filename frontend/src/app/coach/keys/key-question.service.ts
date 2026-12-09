@@ -7,7 +7,7 @@ import { pollUntil } from '../tools/wait';
 import { PlayerTools } from '../tools/player-tools';
 import { AnswerCollector, checkAnswer, type CheckMatch, type Expect } from './answer-collector';
 import { keyName, parseKey, pitchClassName } from './key-names';
-import { KeyQuestionView } from './key-question-view';
+import { KeyQuestionView, type QuestionView } from './key-question-view';
 
 /** The A that announces a question, like a tuning fork. */
 const ARRIVAL_KEY = 69;
@@ -202,8 +202,9 @@ export class KeyQuestionService implements OnDestroy {
     this.pending = pending;
 
     const known = [...question.highlight, ...(question.check?.keys ?? []), ...question.playFirst.flat(), ...series.flatMap(item => item.keys)];
-    const lowest = question.lowest ?? Math.min(48, ...known.map(k => k - (k % 12)));
-    const highest = question.highest ?? Math.max(84, ...known.map(k => k - (k % 12) + 11));
+    // A narrowed keyboard (from, to) still shows the hint and answer keys: PianoKeys skips keys outside its range
+    const lowest = Math.min(question.lowest ?? 48, ...known.map(octaveStart));
+    const highest = Math.max(question.highest ?? 84, ...known.map(octaveEnd));
     this.view.set({
       id, prompt: series.length > 0 ? seriesPrompt(series, 0) : question.prompt.slice(0, REMINDER_MAX), hint: question.highlight.map(keyName), played: [],
       lowest: keyName(lowest), highest: keyName(highest), canReplay: question.playFirst.length > 0, verdict: undefined,
@@ -219,7 +220,7 @@ export class KeyQuestionService implements OnDestroy {
     }
     const complete = type === 'down' ? pending.collector.down(midi, at) : pending.collector.up(midi, at);
     this.view.update(view => view && view.id === pending.id
-      ? { ...view, played: pending.collector.played().flatMap(group => group.keys).map(keyName) }
+      ? { ...widenTo(view, midi), played: pending.collector.played().flatMap(group => group.keys).map(keyName) }
       : view);
     if (complete) this.complete(pending);
   }
@@ -299,6 +300,18 @@ export class KeyQuestionService implements OnDestroy {
     const answered = await pollUntil(() => pending.result !== null, timeoutMs);
     return answered ? pending.result : { questionId: id, answered: false };
   }
+}
+
+/** The octave of a key, from C to B, within the piano (A0 to C8). */
+const octaveStart = (midi: number) => Math.max(21, midi - (midi % 12));
+const octaveEnd = (midi: number) => Math.min(108, midi - (midi % 12) + 11);
+
+/** The keyboard on the card, grown to the octave of a key played outside it, so that every key played shows. */
+function widenTo(view: QuestionView, midi: number): QuestionView {
+  const lowest = parseKey(view.lowest)!;
+  const highest = parseKey(view.highest)!;
+  if (midi >= lowest && midi <= highest) return view;
+  return { ...view, lowest: keyName(Math.min(lowest, octaveStart(midi))), highest: keyName(Math.max(highest, octaveEnd(midi))) };
 }
 
 /** What the tablet shows for an item of a series: its label and where the student is ("D  2/5"). */

@@ -833,7 +833,7 @@ flowchart LR
 flowchart TD
     W["Wrong answer"] --> H1["1 Hear the difference<br/>playFirst: what I played, then the right one"]
     H1 -->|"still wrong"| H2["2 A smaller question<br/>how many half steps in a fifth?"]
-    H2 -->|"still wrong"| H3["3 Narrow the keyboard<br/>from, to"]
+    H2 -->|"still wrong"| H3["3 Narrow the keyboard<br/>from, to (a key played outside still shows)"]
     H3 -->|"still wrong"| H4["4 Light a starting key<br/>highlight"]
     H4 -->|"still wrong"| H5["5 Play it for me to play back<br/>playFirst"]
     H5 -->|"still wrong"| H6["6 Only then show it<br/>and I still play it"]
@@ -981,7 +981,7 @@ mindmap
 | Library | `CoachMcpLibraryToolsTest` | Search, score, harmony, `browse_library` facets, `get_composer` by query or slug |
 | OAuth | 12 test classes | Discovery, PKCE, consent, tokens, refresh, revocation, registration, client metadata, redirect URIs, address limits; the scope list includes `notes:write` |
 | Bridge | `BridgeTest`, `BridgeCrossInstanceTest`, `CoachMcpPlayerToolsTest` | Tickets, presence, commands across instances, timeouts, every browser tool through the bridge |
-| Keyboard questions | `answer-collector.spec`, `key-question.service.spec` | Key names (regex); every `expect`; rolled chords; check modes; timeout and resume; `playFirst` and keys ignored during it; I don't know; lowest A (and A0 as an answer when asked); stops playback itself; series; refusals |
+| Keyboard questions | `answer-collector.spec`, `key-question.service.spec` | Key names (regex); every `expect`; rolled chords; check modes; timeout and resume; `playFirst` and keys ignored during it; I don't know; lowest A (and A0 as an answer when asked); stops playback itself; series; a whole hint ladder (wrong, hear the difference with Hear it again, narrowed keyboard with a lit key, the same from another key); refusals |
 | Player tools | `player-tools.spec` | Compact answers after `get_player_state`; a take in one call (`configure_practice` with play and wait); loops; stop; ranges |
 | Assessment | `player-assess.service.spec`, `take-mistakes.spec` | Mistakes per hand, wrong keys with the nearest note, early keys taken back, play-along offset; measures as printed (bar 40 of the MIDI = measure 2) |
 | Ranges | `cursor.service.spec`, `player.service.spec` | `rangeTicks` after repeats, inside repeats, second endings, rests; the player uses the mapping |
@@ -1001,7 +1001,7 @@ cd frontend && npx ng test --watch=false
 cd frontend && npx ng build
 ```
 
-Last runs on PR #548: the backend coach, bridge, OAuth and passage suites green after the last commit (the full backend suite, 773 tests, was green two commits earlier); frontend full suite 1,560 passed; production build in 11 locales.
+Last runs on PR #548: the backend coach, bridge, OAuth and passage suites green after the last commit (the full backend suite, 773 tests, was green two commits earlier); frontend full suite 1,561 passed; production build in 11 locales.
 
 ### 8.4 Not tested yet
 

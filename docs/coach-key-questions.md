@@ -117,7 +117,7 @@ Teacher (assistant)            PianoML server (bridge)        Student's tab     
 2. **Ask one question at a time**, each a small step from the last: D, then a fifth above D, then the D major chord, then its first inversion.
 3. **On a wrong answer, never give the answer.** Climb the hint ladder, one step per attempt:
    1. Rephrase, or ask a smaller question ("How many half steps in a fifth?", answered on the keys with `expect: notes`).
-   2. Narrow it down with `from` and `to`.
+   2. Narrow it down with `from` and `to`. The hint and answer keys stay on the keyboard, and a key played outside it widens it to that octave, so every key played shows.
    3. Light the starting key with `highlight`.
    4. Play it with `playFirst` and ask them to play it back.
    5. Only then show it (highlight the answer) and ask them to play it, so the hands still find it.
