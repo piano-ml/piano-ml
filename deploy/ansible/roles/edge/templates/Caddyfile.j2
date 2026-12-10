@@ -46,3 +46,8 @@
 	reverse_proxy pianoml-{{ name }}-backend:8080
 }
 {% endfor %}
+
+# Sites of other services on this host: one *.caddy file each in caddy/sites/, installed and reloaded by those
+# services' own deployments (never by this playbook). No file is fine (Caddy only logs a warning). A broken file
+# makes every reload fail, PianoML's included: validate before reloading (caddy validate).
+import sites/*.caddy

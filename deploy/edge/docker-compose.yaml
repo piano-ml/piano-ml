@@ -4,6 +4,9 @@
 #
 # Ansible (deploy/ansible, role edge) puts this file in /opt/pianoml/edge/ and writes caddy/Caddyfile from the
 # environments in group_vars. After a Caddyfile change: docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+#
+# Other services on the host can add a site without touching this repository: a file in caddy/sites/*.caddy
+# (imported by the Caddyfile) and their container on the pianoml-edge network.
 
 name: pianoml-edge
 

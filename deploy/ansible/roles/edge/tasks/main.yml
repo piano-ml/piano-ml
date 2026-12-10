@@ -14,7 +14,8 @@
     path: "{{ pianoml_root }}/edge/{{ item }}"
     state: directory
     mode: "0750"
-  loop: ["", caddy, data, data/tls, data/caddy-config]
+  # caddy/sites: other services' site files (imported by the Caddyfile, never written here).
+  loop: ["", caddy, caddy/sites, data, data/tls, data/caddy-config]
 
 - name: Copy the edge compose file
   ansible.builtin.copy:
