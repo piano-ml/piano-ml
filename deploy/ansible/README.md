@@ -14,6 +14,9 @@ The host runs two PianoML environments behind one edge Caddy:
 - The edge stack (`deploy/edge`, in `/opt/pianoml/edge`) holds ports 80/443 and the Let's Encrypt
   certificates (`data/tls`). It proxies to `pianoml-<env>-frontend` / `pianoml-<env>-backend` on the shared
   `pianoml-edge` network.
+- Other services on the host plug into the same Caddy without changes here: their deployment drops a site file in
+  `/opt/pianoml/edge/caddy/sites/<name>.caddy` (the Caddyfile imports `sites/*.caddy`), puts its container on
+  `pianoml-edge`, validates and reloads Caddy. This playbook creates the directory and never writes into it.
 - Environments, host names and image tags are in `group_vars/poney/vars.yml`. Every host name needs its DNS
   record first: Caddy asks for its certificate as soon as the name is listed.
 
