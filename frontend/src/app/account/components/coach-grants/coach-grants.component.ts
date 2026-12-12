@@ -4,23 +4,27 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AccountGrantsService, CoachGrantScope, type CoachGrantApiInfo } from '../../../core/api';
 import { CoachGrantPresenceService } from '../../../coach/remote/coach-grant-presence.service';
+import { CoachNotesComponent } from '../coach-notes/coach-notes.component';
 
 export const SCOPES: readonly CoachGrantScope[] = [
   CoachGrantScope.PracticeRead,
   CoachGrantScope.ScoresRead,
   CoachGrantScope.PlayerControl,
+  CoachGrantScope.NotesWrite,
 ];
 
 export const SCOPE_LABELS: Record<CoachGrantScope, string> = {
   'practice:read': $localize`:@@coach.grants.scope.practice:Practice history`,
   'scores:read': $localize`:@@coach.grants.scope.scores:Score library`,
   'player:control': $localize`:@@coach.grants.scope.player:Player`,
+  'notes:write': $localize`:@@coach.grants.scope.notes:Coach notes`,
 };
 
 export const SCOPE_HINTS: Record<CoachGrantScope, string> = {
   'practice:read': $localize`:@@coach.grants.scope.practice.hint:Read your sessions, accuracy, streaks and level.`,
   'scores:read': $localize`:@@coach.grants.scope.scores.hint:Search and read the scores of the library.`,
   'player:control': $localize`:@@coach.grants.scope.player.hint:Open scores and start or stop the player in a tab where you turned on Remote coach.`,
+  'notes:write': $localize`:@@coach.grants.scope.notes.hint:Keep short notes about your goals and progress, and read them back in later conversations. You can read and delete them here.`,
 };
 
 export const EXPIRY_DAYS = [30, 90, 180, 365] as const;
@@ -37,7 +41,7 @@ const ERROR_REVOKE = $localize`:@@coach.grants.error.revoke:The access could not
  */
 @Component({
   selector: 'app-coach-grants',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, CoachNotesComponent],
   templateUrl: './coach-grants.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -73,6 +77,7 @@ export class CoachGrantsComponent implements OnInit {
     'practice:read': [true],
     'scores:read': [true],
     'player:control': [true],
+    'notes:write': [true],
     expiresInDays: [90],
   });
 

@@ -1,0 +1,33 @@
+@if (questions.view(); as view) {
+  <!-- The question is asked in the chat: here only the instrument, listening (docs/coach-key-questions.md) -->
+  <div class="fixed inset-x-0 bottom-0 z-[60] flex justify-center px-4 pb-4 pointer-events-none" data-testid="question-card">
+    <div class="pointer-events-auto w-full max-w-xl rounded-xl border border-emerald-500/60 bg-neutral-900/95 shadow-2xl p-3 flex flex-col gap-2"
+         role="status" aria-live="polite" i18n-aria-label="@@coach.question.label" aria-label="Question from your coach">
+      <div class="flex items-center justify-between gap-3">
+        <span class="flex items-center gap-2 min-w-0">
+          @if (view.verdict === undefined) {
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" aria-hidden="true"></span>
+            <span class="text-sm text-emerald-300 shrink-0" data-testid="question-listening" i18n="@@coach.question.listening">Listening…</span>
+          }
+          @if (view.prompt) {
+            <span class="text-sm text-neutral-300 truncate" data-testid="question-prompt">{{ view.prompt }}</span>
+          }
+        </span>
+        <span class="text-2xl shrink-0" data-testid="question-verdict" aria-hidden="true">
+          @if (view.verdict === true) { <span class="text-emerald-400">✓</span> }
+          @if (view.verdict === false) { <span class="text-orange-400">✗</span> }
+        </span>
+      </div>
+      <div #keys class="w-full overflow-x-auto" data-testid="question-keyboard"></div>
+      @if (view.verdict === undefined) {
+        <div class="flex items-center justify-end gap-2">
+          @if (view.canReplay) {
+            <button type="button" class="btn-secondary" data-testid="question-replay" (click)="questions.replay()" i18n="@@coach.question.replay">Hear it again</button>
+          }
+          <button type="button" class="btn-secondary" data-testid="question-give-up" (click)="questions.giveUp()" i18n="@@coach.question.giveUp">I don't know</button>
+          <span class="text-xs text-neutral-500" i18n="@@coach.question.giveUpKey">or the lowest A</span>
+        </div>
+      }
+    </div>
+  </div>
+}

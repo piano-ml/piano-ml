@@ -10,6 +10,7 @@ import org.pianoml.backend.entity.User;
 import org.pianoml.backend.repository.UserRepository;
 import org.pianoml.backend.security.JwtTokenProvider;
 import org.pianoml.backend.service.CoachGrantService;
+import org.pianoml.backend.service.CoachNoteService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -47,6 +48,7 @@ class CoachGrantTest {
   @Autowired private UserRepository userRepository;
   @Autowired private JwtTokenProvider jwtTokenProvider;
   @Autowired private CoachGrantService coachGrantService;
+  @Autowired private org.pianoml.backend.service.CoachNoteService coachNoteService;
 
   private final ObjectMapper json = new ObjectMapper();
 
@@ -296,6 +298,31 @@ class CoachGrantTest {
     mockMvc.perform(delete("/account/grants/" + grantId(revoked)).with(xsrf()).cookie(session(user)))
       .andExpect(status().isNoContent());
     mcp("Bearer " + revoked).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void coachNotes_listedNewestFirst_deletedOneOrAll_onlyTheUsers_andCappedAt50() throws Exception {
+    User user = newUser();
+    User other = newUser();
+    for (int i = 1; i <= CoachNoteService.MAX_NOTES + 2; i++) {
+      coachNoteService.add(user.getId(), "Coach", "note " + i);
+    }
+    UUID othersNote = coachNoteService.add(other.getId(), "Coach", "not yours").getId();
+
+    String body = mockMvc.perform(get("/account/coach-notes").cookie(session(user)))
+      .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    com.fasterxml.jackson.databind.JsonNode listed = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
+    assertThat(listed).hasSize(CoachNoteService.MAX_NOTES); // the two oldest were dropped
+    assertThat(listed.get(0).path("text").asText()).isEqualTo("note " + (CoachNoteService.MAX_NOTES + 2));
+    assertThat(listed.get(0).path("clientName").asText()).isEqualTo("Coach");
+
+    String newest = listed.get(0).path("id").asText();
+    mockMvc.perform(delete("/account/coach-notes/" + newest).with(xsrf()).cookie(session(user))).andExpect(status().isNoContent());
+    mockMvc.perform(delete("/account/coach-notes/" + othersNote).with(xsrf()).cookie(session(user))).andExpect(status().isNotFound());
+    mockMvc.perform(delete("/account/coach-notes").with(xsrf()).cookie(session(user))).andExpect(status().isNoContent());
+    assertThat(coachNoteService.latest(user.getId(), 100)).isEmpty();
+    assertThat(coachNoteService.latest(other.getId(), 100)).hasSize(1);
+    mockMvc.perform(get("/account/coach-notes")).andExpect(status().isUnauthorized());
   }
 
   @Test

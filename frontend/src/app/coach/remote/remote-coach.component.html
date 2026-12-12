@@ -15,3 +15,10 @@
     </div>
   </div>
 }
+
+@if (isBrowser) {
+  <!-- The coach's questions at the keyboard (docs/coach-key-questions.md), over any page; loaded with the first one -->
+  @defer (when question.view()) {
+    <app-question-card />
+  }
+}

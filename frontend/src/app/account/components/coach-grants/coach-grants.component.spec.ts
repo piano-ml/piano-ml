@@ -15,17 +15,22 @@ const ACTIVE: CoachGrantApiInfo = {
 };
 const REVOKED: CoachGrantApiInfo = { ...ACTIVE, id: 'g2', name: 'Old tool', revokedAt: '2026-11-10T10:00:00Z' };
 const EXPIRED: CoachGrantApiInfo = { ...ACTIVE, id: 'g3', name: 'Expired tool', expiresAt: PAST, lastUsedAt: undefined };
+const NOTE = { id: 'n1', text: 'Goal: Clair de lune by June.', clientName: 'Claude', createdAt: '2026-12-01T10:00:00Z' };
 const CREATED: CoachGrantCreated = { ...ACTIVE, id: 'g4', name: 'New', token: 'pml_0123_secret' };
 
 describe('CoachGrantsComponent', () => {
   let fixture: ComponentFixture<CoachGrantsComponent>;
-  let api: Record<'accountGrantsGet' | 'accountGrantsPost' | 'accountGrantsIdDelete', ReturnType<typeof vi.fn>>;
+  let api: Record<'accountGrantsGet' | 'accountGrantsPost' | 'accountGrantsIdDelete' | 'accountCoachNotesGet'
+    | 'accountCoachNotesIdDelete' | 'accountCoachNotesDelete', ReturnType<typeof vi.fn>>;
 
   function create(grants: CoachGrantApiInfo[] | Error = [ACTIVE, REVOKED, EXPIRED]) {
     api = {
       accountGrantsGet: vi.fn(() => (grants instanceof Error ? throwError(() => grants) : of(grants))),
       accountGrantsPost: vi.fn(() => of(CREATED)),
       accountGrantsIdDelete: vi.fn(() => of(null)),
+      accountCoachNotesGet: vi.fn(() => of([NOTE])),
+      accountCoachNotesIdDelete: vi.fn(() => of(null)),
+      accountCoachNotesDelete: vi.fn(() => of(null)),
     };
     TestBed.configureTestingModule({
       imports: [CoachGrantsComponent],
@@ -85,7 +90,7 @@ describe('CoachGrantsComponent', () => {
     fixture.detectChanges();
 
     expect(api.accountGrantsPost).toHaveBeenCalledWith({
-      name: 'My assistant', scopes: ['practice:read', 'scores:read'], expiresInDays: 90,
+      name: 'My assistant', scopes: ['practice:read', 'scores:read', 'notes:write'], expiresInDays: 90,
     });
     expect(q<HTMLInputElement>('coach-grant-token')!.value).toBe('pml_0123_secret');
     expect(api.accountGrantsGet).toHaveBeenCalledTimes(2);
@@ -101,7 +106,7 @@ describe('CoachGrantsComponent', () => {
     type('coach-grant-name', '   ');
     expect(q<HTMLButtonElement>('coach-grant-submit')!.disabled).toBe(true);
     type('coach-grant-name', 'Tool');
-    for (const scope of ['practice:read', 'scores:read', 'player:control']) {
+    for (const scope of ['practice:read', 'scores:read', 'player:control', 'notes:write']) {
       click(`coach-grant-scope-${scope}`);
     }
     expect(q<HTMLButtonElement>('coach-grant-submit')!.disabled).toBe(true);

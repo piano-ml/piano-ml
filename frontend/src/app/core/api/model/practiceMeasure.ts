@@ -31,7 +31,7 @@ export interface PracticeMeasure {
      */
     waits?: number;
     /**
-     * Measure number (1-based, repeats unrolled)
+     * Measure number, 1-based, as printed in the score (the measure range of the player counts the same way). Sessions recorded before December 2026 counted the bars of the MIDI, repeats played out. 
      */
     measure: number;
 }

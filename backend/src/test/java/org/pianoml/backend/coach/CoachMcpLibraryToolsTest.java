@@ -278,17 +278,18 @@ class CoachMcpLibraryToolsTest {
 
   @Test
   void composers_list_search_andDetail() throws Exception {
-    JsonNode listed = data("list_composers", Map.of("limit", 50, "gradeMin", 3, "gradeMax", 4));
+    JsonNode listed = data("browse_library", Map.of("facet", "composers", "limit", 50, "gradeMin", 3, "gradeMax", 4));
     JsonNode chopinRow = StreamSupport.stream(listed.path("composers").spliterator(), false)
       .filter(c -> c.path("slug").asText().equals("chopin-" + run)).findFirst().orElseThrow();
     assertThat(chopinRow.path("scoreCount").asInt()).isEqualTo(2);
     assertThat(chopinRow.path("url").asText()).isEqualTo("https://pianoml.org/library/artists/chopin-" + run);
     assertThat(texts(listed.path("composers"), "slug")).doesNotContain("bach-" + run);
 
-    JsonNode searched = data("search_composers", Map.of("query", "bach " + run)).path("composers");
+    JsonNode searched = data("get_composer", Map.of("query", "bach " + run)).path("composers");
     assertThat(texts(searched, "slug")).containsExactly("bach-" + run);
     assertThat(searched.get(0).path("country").asText()).isEqualTo("DE");
-    assertThat(errorCode("search_composers", Map.of("query", "b"))).isEqualTo("INVALID_ARGUMENT");
+    assertThat(errorCode("get_composer", Map.of("query", "b"))).isEqualTo("INVALID_ARGUMENT");
+    assertThat(errorCode("get_composer", Map.of())).isEqualTo("INVALID_ARGUMENT"); // query or slug
 
     JsonNode composer = data("get_composer", Map.of("slug", "bach-" + run));
     assertThat(composer.path("name").asText()).isEqualTo("Bach " + run);
@@ -300,14 +301,15 @@ class CoachMcpLibraryToolsTest {
 
   @Test
   void genres_andKeys() throws Exception {
-    JsonNode genres = data("list_genres", Map.of("limit", 50, "key", "C major"));
+    JsonNode genres = data("browse_library", Map.of("facet", "genres", "limit", 50, "key", "C major"));
     JsonNode row = StreamSupport.stream(genres.path("genres").spliterator(), false)
       .filter(g -> g.path("slug").asText().equals("nocturne-" + run)).findFirst().orElseThrow();
     assertThat(row.path("scoreCount").asInt()).isEqualTo(1);
     assertThat(row.path("url").asText()).isEqualTo("https://pianoml.org/library/genres/nocturne-" + run);
 
-    List<String> keys = texts(data("list_keys", Map.of()).path("keys"), "");
-    assertThat(data("list_keys", Map.of()).path("keys").toString()).contains("\"C major\"", "\"A minor\"", "\"G major\"");
+    List<String> keys = texts(data("browse_library", Map.of("facet", "keys")).path("keys"), "");
+    assertThat(data("browse_library", Map.of("facet", "keys")).path("keys").toString()).contains("\"C major\"", "\"A minor\"", "\"G major\"");
+    assertThat(errorCode("browse_library", Map.of("facet", "moods"))).isEqualTo("INVALID_ARGUMENT");
     assertThat(keys).isNotEmpty();
   }
 

@@ -1,4 +1,5 @@
 import type { PracticeTake } from '../../core/api';
+import type { TakeMistakes } from './take-mistakes';
 import type { LastTake } from './player-control.service';
 
 /**
@@ -22,6 +23,11 @@ export function accuracyOf(notesExpected: number, notesHit: number, notesWrong: 
  */
 export function flowOf(notesExpected: number, notesHit: number, notesWrong: number, waits: number): number | null {
   return notesExpected > 0 ? Math.max(0, notesHit - waits) / (notesExpected + notesWrong) : null;
+}
+
+/** `take` with what went wrong in it, when that is known. */
+export function withMistakes(take: LastTake, mistakes: TakeMistakes | null): LastTake {
+  return mistakes ? { ...take, mistakes } : take;
 }
 
 /** A recorded take as the coach sees it: missing counts as zero, with its accuracy and flow. */

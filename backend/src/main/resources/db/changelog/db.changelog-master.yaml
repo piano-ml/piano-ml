@@ -69,3 +69,5 @@ databaseChangeLog:
       file: db/changelog/changes/032-add-library-search-indexes.yaml
   - include:
       file: db/changelog/changes/033-add-score-genre-popular-index.yaml
+  - include:
+      file: db/changelog/changes/034-create-coach-note.yaml

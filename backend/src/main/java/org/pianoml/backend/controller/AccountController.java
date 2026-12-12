@@ -3,11 +3,13 @@ package org.pianoml.backend.controller;
 import org.pianoml.backend.entity.CoachGrant;
 import org.pianoml.backend.entity.User;
 import org.pianoml.backend.model.CoachGrantApiInfo;
+import org.pianoml.backend.model.CoachNoteApiInfo;
 import org.pianoml.backend.model.CoachGrantCreate;
 import org.pianoml.backend.model.CoachGrantCreated;
 import org.pianoml.backend.model.CoachGrantScope;
 import org.pianoml.backend.service.CoachGrantCreationLimiter;
 import org.pianoml.backend.service.CoachGrantService;
+import org.pianoml.backend.service.CoachNoteService;
 import java.util.List;
 import java.util.UUID;
 import org.pianoml.backend.security.OriginAwareCsrfTokenRepository;
@@ -52,6 +54,9 @@ public class AccountController implements AccountApi {
 
   @Autowired
   private PasswordResetService passwordResetService;
+
+  @Autowired
+  private CoachNoteService coachNoteService;
 
   // --- playlists (issue #278): served by PlaylistEndpoints --------------------------------------------------
 
@@ -273,6 +278,30 @@ public class AccountController implements AccountApi {
   public ResponseEntity<Void> accountGrantsIdDelete(UUID id) {
     User user = currentUser();
     return coachGrantService.revoke(user, id)
+      ? ResponseEntity.noContent().build()
+      : ResponseEntity.notFound().build();
+  }
+
+  // --- coach notes (coach, issue #414): written by assistants, listed and deleted by the user ------------------------
+
+  @Override
+  public ResponseEntity<List<CoachNoteApiInfo>> accountCoachNotesGet() {
+    User user = currentUser();
+    return ResponseEntity.ok(coachNoteService.latest(user.getId(), CoachNoteService.MAX_NOTES).stream()
+      .map(note -> new CoachNoteApiInfo().id(note.getId()).text(note.getText()).clientName(note.getClientName())
+        .createdAt(note.getCreatedAt()))
+      .toList());
+  }
+
+  @Override
+  public ResponseEntity<Void> accountCoachNotesDelete() {
+    coachNoteService.deleteAll(currentUser().getId());
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<Void> accountCoachNotesIdDelete(UUID id) {
+    return coachNoteService.delete(currentUser().getId(), id)
       ? ResponseEntity.noContent().build()
       : ResponseEntity.notFound().build();
   }

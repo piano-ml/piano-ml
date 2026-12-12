@@ -30,6 +30,10 @@ const PROMPT_LABELS: Record<string, { title: string; description: string }> = {
     title: $localize`:@@coach.prompt.find_new_piece.title:Find a new piece`,
     description: $localize`:@@coach.prompt.find_new_piece.description:Three suggestions at the right level, then the chosen one opens.`,
   },
+  teach_topic: {
+    title: $localize`:@@coach.prompt.teach_topic.title:Teach me something`,
+    description: $localize`:@@coach.prompt.teach_topic.description:A lesson by questions on one topic, answered on the keys.`,
+  },
 };
 
 const ARGUMENT_LABELS: Record<string, string> = {
@@ -37,6 +41,7 @@ const ARGUMENT_LABELS: Record<string, string> = {
   piece: $localize`:@@coach.prompt.argument.piece:Piece (title, composer or both)`,
   minutes: $localize`:@@coach.prompt.argument.minutes:Minutes`,
   wish: $localize`:@@coach.prompt.argument.wish:What you would like`,
+  topic: $localize`:@@coach.prompt.argument.topic:What to learn`,
 };
 
 interface SnippetTab {

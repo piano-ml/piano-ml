@@ -34,6 +34,7 @@ describe('PracticeSessionRecorder', () => {
   let recorder: PracticeSessionRecorder;
   let http: HttpTestingController;
   let snapshot: AssessSnapshot;
+  const mistakes = { hands: {}, wrongKeys: [], timing: { early: 0, late: 0, meanOffsetMs: null } };
   let now: number;
 
   function setup(userId: string | null = 'u1') {
@@ -45,7 +46,7 @@ describe('PracticeSessionRecorder', () => {
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideApi({ basePath: '' }),
-        { provide: PlayerAssessService, useValue: { snapshot: () => snapshot } },
+        { provide: PlayerAssessService, useValue: { snapshot: () => snapshot, mistakes: () => mistakes } },
       ],
     });
     recorder = TestBed.inject(PracticeSessionRecorder);

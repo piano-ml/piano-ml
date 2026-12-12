@@ -19,7 +19,7 @@ import java.util.List;
 public class CoachOAuthSettings {
 
   /** The scopes, in the order they are advertised. Same set as {@code CoachGrantService.SCOPES}. */
-  public static final List<String> SCOPES = List.of("practice:read", "scores:read", "player:control");
+  public static final List<String> SCOPES = List.of("practice:read", "scores:read", "player:control", "notes:write");
 
   private final boolean enabled;
   private final String issuer;

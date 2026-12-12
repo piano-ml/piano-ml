@@ -262,6 +262,62 @@
         <source>Open scores and start or stop the player in a tab where you turned on Remote coach.</source>
         <target state="translated">Abrir partituras e iniciar o detener el reproductor en una pestaña donde hayas activado el coach remoto.</target>
       </trans-unit>
+      <trans-unit id="coach.grants.scope.notes" datatype="html">
+        <source>Coach notes</source>
+        <target state="translated">Notas del coach</target>
+      </trans-unit>
+      <trans-unit id="coach.grants.scope.notes.hint" datatype="html">
+        <source>Keep short notes about your goals and progress, and read them back in later conversations. You can read and delete them here.</source>
+        <target state="translated">Guardar notas breves sobre tus objetivos y tu progreso, y volver a leerlas en conversaciones posteriores. Aquí puedes leerlas y borrarlas.</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.title" datatype="html">
+        <source>Coach notes</source>
+        <target state="translated">Notas del coach</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.intro" datatype="html">
+        <source>What your AI coaches wrote down to remember about you. Coaches with the Coach notes permission read the newest ones at the start of each conversation.</source>
+        <target state="translated">Lo que tus coaches de IA anotaron para recordar sobre ti. Los coaches con el permiso Notas del coach leen las más recientes al empezar cada conversación.</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.empty" datatype="html">
+        <source>No notes yet.</source>
+        <target state="translated">Aún no hay notas.</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.delete" datatype="html">
+        <source>Delete</source>
+        <target state="translated">Borrar</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.deleteAll" datatype="html">
+        <source>Delete all</source>
+        <target state="translated">Borrar todo</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.deleteAll.confirm" datatype="html">
+        <source>Delete every note? Your coaches will forget them.</source>
+        <target state="translated">¿Borrar todas las notas? Tus coaches las olvidarán.</target>
+      </trans-unit>
+      <trans-unit id="coach.notes.error" datatype="html">
+        <source>The notes could not be deleted. Try again later.</source>
+        <target state="translated">No se pudieron borrar las notas. Inténtalo más tarde.</target>
+      </trans-unit>
+      <trans-unit id="coach.question.label" datatype="html">
+        <source>Question from your coach</source>
+        <target state="translated">Pregunta de tu coach</target>
+      </trans-unit>
+      <trans-unit id="coach.question.replay" datatype="html">
+        <source>Hear it again</source>
+        <target state="translated">Volver a escuchar</target>
+      </trans-unit>
+      <trans-unit id="coach.question.giveUp" datatype="html">
+        <source>I don't know</source>
+        <target state="translated">No lo sé</target>
+      </trans-unit>
+      <trans-unit id="coach.question.listening" datatype="html">
+        <source>Listening…</source>
+        <target state="translated">Escuchando…</target>
+      </trans-unit>
+      <trans-unit id="coach.question.giveUpKey" datatype="html">
+        <source>or the lowest A</source>
+        <target state="translated">o el la más grave</target>
+      </trans-unit>
       <trans-unit id="coach.grants.error.tooMany" datatype="html">
         <source>You already have 5 active accesses. Revoke one first.</source>
         <target state="translated">Ya tienes 5 accesos activos. Revoca uno primero.</target>
@@ -1449,6 +1505,18 @@
       <trans-unit id="coach.prompt.argument.wish" datatype="html">
         <source>What you would like</source>
         <target state="translated">Lo que te gustaría</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.teach_topic.title" datatype="html">
+        <source>Teach me something</source>
+        <target state="translated">Enséñame algo</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.teach_topic.description" datatype="html">
+        <source>A lesson by questions on one topic, answered on the keys.</source>
+        <target state="translated">Una lección por preguntas sobre un tema, respondidas en el teclado.</target>
+      </trans-unit>
+      <trans-unit id="coach.prompt.argument.topic" datatype="html">
+        <source>What to learn</source>
+        <target state="translated">Lo que quieres aprender</target>
       </trans-unit>
       <trans-unit id="coach.connect.tab.generic" datatype="html">
         <source>Any MCP host</source>

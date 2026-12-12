@@ -105,7 +105,7 @@ For assistants configured with a server address and a header.
 **1. Create an access.** On PianoML, open the account page, then **Access for external tools → New access**.
 
 - **Name of the tool**: for example `Cursor on my laptop`, to recognize it later.
-- **What it can do**: Practice history, Score library, Player (see [What the coach can see and do](#what-the-coach-can-see-and-do)).
+- **What it can do**: Practice history, Score library, Player, Coach notes (see [What the coach can see and do](#what-the-coach-can-see-and-do)).
 - **Expires after**: 30, 90, 180 or 365 days.
 
 Choose **Create**, then copy the token (it starts with `pml_`). **It is shown only once**: if you lose it, revoke the access and create a new one.
@@ -159,6 +159,7 @@ Once connected, just talk to your assistant. To get the best start, paste one of
 | **Practice a piece** | Work on one piece, its weakest passage first |
 | **Warm up** | Scales and arpeggios suited to your level and your pieces |
 | **Find a new piece** | Three suggestions at the right level, then the chosen one opens |
+| **Teach me something** | A lesson by questions on one topic (intervals, chords, reading the left hand...), answered on your keyboard |
 
 Some assistants also list these messages in their own menus (as "prompts"), where PianoML offers them too.
 
@@ -175,6 +176,18 @@ The color of the switch tells where it stands: white when off, orange and blinki
 
 The switch only works once an assistant is connected with the **Player** permission: until then it is dimmed and leads to the AI coach blog post. If your assistant says no PianoML tab is listening, it gives you a link that opens PianoML with the switch ready to confirm.
 
+## The best setup: piano, tablet and assistant
+
+A lesson works best on three devices, each with one job:
+
+- **Your digital piano or MIDI keyboard** is how you answer: you play, and the coach hears what you played. When the piano is connected to PianoML as an output too, the notes the coach plays for you (and the A that tells you it is listening) come out of the piano itself.
+- **A tablet or laptop on the music stand, with PianoML open** and Remote coach on, shows the score, your takes, the keys you play and ✓ or ✗. While Remote coach is on, PianoML keeps the screen awake.
+- **Your phone or computer with the assistant** is where the teacher talks. Voice mode works well: your hands stay on the keys, and the coach speaks in short sentences and tells you when to play.
+
+When the coach asks you something, answer on the keys. **The lowest A of the piano means "I don't know".**
+
+**PianoML needs Web MIDI to hear your keyboard.** It works in Chrome and Edge on Android tablets, Windows, macOS, Linux and ChromeOS. **Safari, and every browser on iPad and iPhone, have no Web MIDI**: on an iPad the coach can still talk with you and drive the player, but it cannot hear what you play. Use an Android tablet or a laptop on the music stand instead.
+
 ## What the coach can see and do
 
 You choose this when you approve an assistant or create an access:
@@ -184,6 +197,7 @@ You choose this when you approve an assistant or create an access:
 | **Practice history** | Read your sessions, accuracy, streaks and level |
 | **Score library** | Search and read the scores of the library |
 | **Player** | Open scores and start or stop the player in a tab where you turned on Remote coach |
+| **Coach notes** | Keep short notes about your goals and what it asked you to practice, to remember them next time. You can read and delete them on the account page (AI tab) |
 
 The assistant never sees your password or your email, and cannot change your account, your scores or your playlists.
 
@@ -201,6 +215,7 @@ Access also ends on its own: an access token after the time you chose, an approv
 | The assistant says no PianoML tab is listening | Open PianoML in your browser and turn on **Remote coach**, or follow the link the assistant gives. |
 | The player does not make any sound | Press **Start playback** in the PianoML tab: browsers need one click before a page can play sound. |
 | The assistant says the player did not answer in time | The PianoML tab was closed, asleep or offline. Bring it to the front and ask again. |
+| The coach cannot hear my keyboard | Check that the keyboard is connected and chosen in PianoML's MIDI settings. On iPad and iPhone, browsers have no Web MIDI: use an Android tablet or a computer. |
 | The coach controls the wrong tab | With Remote coach on in several tabs, the one you used last is controlled. Turn the switch off in the others. |
 | The assistant says a permission is missing | It was not allowed when you connected. Revoke it and connect again, ticking that permission. |
 | The assistant is slowed down | Each access can make 60 requests a minute. Wait a moment. |

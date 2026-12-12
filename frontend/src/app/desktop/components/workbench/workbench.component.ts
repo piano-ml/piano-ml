@@ -35,7 +35,7 @@ import { Note } from '@tonejs/midi/dist/Note';
 import { PracticeItem, PracticeSessionRecorder } from '../../service/practice-session-recorder.service';
 import { MIDI_BLOCKED_MESSAGE, MidiServiceService, queryMidiPermission } from '../../../shared/services/midi-service.service';
 import { PlayerAudioService } from '../../service/player-audio.service';
-import { type Hands, type HandsMode, type PlayerState, PlayerControlService, type WorkbenchHandle, lastTakeOf, waitFor } from '../../service/player-control.service';
+import { type Hands, type HandsMode, type PlayerState, PlayerControlService, type WorkbenchHandle, lastTakeOf, waitFor, withMistakes } from '../../service/player-control.service';
 import { type HandMode, type HandSide, handModeOf, handsModeOf, studentHands, withHandMode, withWait } from '../../model/hand-mode';
 import {MixerDialogComponent} from '../mixer-dialog/mixer-dialog.component';
 import {measurePipFilter, markMeasures} from './measure-range-pips';
@@ -465,7 +465,7 @@ export class WorkbenchComponent implements OnInit, OnDestroy {
       showKeyboard: !this.hideKeyboard,
       midiInput: this.midiInputState(),
       audioUnlocked: this.playerAudio.isUnlocked(),
-      lastTake: take == null ? null : lastTakeOf(take),
+      lastTake: take == null ? null : withMistakes(lastTakeOf(take), this.practiceRecorder.lastMistakes()),
     };
   }
 

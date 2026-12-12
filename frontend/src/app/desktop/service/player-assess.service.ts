@@ -2,6 +2,7 @@ import { Injectable, OnDestroy } from "@angular/core";
 import { Note } from "@tonejs/midi/dist/Note";
 import { MidiStateEvent } from "../../shared/model/webmidi";
 import { CursorService } from "./cursor.service";
+import { TakeMistakeLog, TakeMistakes } from "./take-mistakes";
 
 
 /**
@@ -81,7 +82,7 @@ export interface AssessCounters {
 }
 
 export interface MeasureCounters extends AssessCounters {
-  /** 1-based measure of the MIDI (repeats unrolled). */
+  /** 1-based measure as printed in the score (see PlayerAssessService.measureOf()); MIDI bars before #536's follow-up. */
   measure: number;
 }
 
@@ -105,8 +106,6 @@ interface TimedExpectation {
   counted: boolean;
 }
 
-/** 1-based measure of a note: `bars` is its 0-based measure position in the MIDI. */
-const measureOf = (note: Note): number | undefined => Number.isFinite(note.bars) ? Math.floor(note.bars) + 1 : undefined;
 
 const emptyCounters = (): AssessCounters => ({ expected: 0, hit: 0, wrong: 0, onsets: 0, waits: 0 });
 
@@ -140,7 +139,11 @@ export class PlayerAssessService implements OnDestroy {
   private played = 0;
   /** Wait mode: the notes of each pending onset, and those of the onsets the score had to wait for. */
   private onsetNotes = new Map<number, Note[]>();
+  /** The hand of each note of onsetNotes, in the same order. */
+  private onsetHands = new Map<number, string[]>();
   private lateNotes: Note[] = [];
+  /** What went wrong in the take, for the coach (see mistakes()). */
+  private readonly mistakeLog = new TakeMistakeLog();
 
   // Play-along assessment (expectTimed / playTimed): score notes by due time, matched with key presses
   private timed: TimedExpectation[] = [];
@@ -190,7 +193,9 @@ export class PlayerAssessService implements OnDestroy {
     this.lastMeasure = undefined;
     this.played = 0;
     this.onsetNotes.clear();
+    this.onsetHands.clear();
     this.lateNotes = [];
+    this.mistakeLog.reset();
     this.timed = [];
     this.timedSorted = true;
     this.settledIndex = 0;
@@ -217,7 +222,7 @@ export class PlayerAssessService implements OnDestroy {
     if (last && time < last.time) {
       this.timedSorted = false; // the second hand is scheduled after the first
     }
-    this.timed.push({ time, note, midi: note.midi, hand, measure: measureOf(note), hit: false, counted: false });
+    this.timed.push({ time, note, midi: note.midi, hand, measure: this.measureOf(note), hit: false, counted: false });
   }
 
   /**
@@ -265,9 +270,11 @@ export class PlayerAssessService implements OnDestroy {
       }
       best.hit = true;
       this.count('hit', best.measure, 1);
+      this.mistakeLog.hit(best.hand, Math.round((now - best.time) * 1000));
       return { bad: false };
     }
     this.count('wrong', this.nearestTimedMeasure(now) ?? this.lastMeasure, 1);
+    this.mistakeLog.wrongKey(pitch, this.timedDueAround(now));
     return { bad: true };
   }
 
@@ -285,6 +292,7 @@ export class PlayerAssessService implements OnDestroy {
 
   private countTimed(expectation: TimedExpectation): void {
     expectation.counted = true;
+    this.mistakeLog.expected(expectation.hand);
     if (expectation.measure !== undefined) {
       this.lastMeasure = expectation.measure;
     }
@@ -319,6 +327,15 @@ export class PlayerAssessService implements OnDestroy {
   }
 
   /** Measure of the score note due nearest to `time`. */
+  /** Play-along: the pitches of the score notes due within ±GOOD_RANGE of `time`. */
+  private timedDueAround(time: number): number[] {
+    const due: number[] = [];
+    for (let i = this.lowerBound(time - GOOD_RANGE); i < this.timed.length && this.timed[i].time <= time + GOOD_RANGE; i++) {
+      due.push(this.timed[i].midi);
+    }
+    return due;
+  }
+
   private nearestTimedMeasure(time: number): number | undefined {
     const next = this.lowerBound(time);
     const after = this.timed[next];
@@ -364,12 +381,14 @@ export class PlayerAssessService implements OnDestroy {
     this.played += 1;
     this.liveStatus.bad = null;
     this.liveStatus.badToken = null;
+    const due = this.duePitches();
     if (!this.maybeRemovePitchFromExpectations(midiEvent.note)) {
       this.liveStatus.bad = midiEvent.note;
       this.liveStatus.badCount += 1;
       const wrongMeasure = this.pendingMeasure();
       this.count('wrong', wrongMeasure, 1);
       this.liveStatus.badToken = this.rememberEarly(midiEvent.note, wrongMeasure);
+      this.mistakeLog.wrongKey(midiEvent.note, due, this.liveStatus.badToken);
     }
     this.checkShouldPause();
     return this.liveStatus;
@@ -389,6 +408,31 @@ export class PlayerAssessService implements OnDestroy {
       }
     }
     return timings;
+  }
+
+  /**
+   * 1-based measure of a score note as printed in the score: the measure of the cursor step its onset was mapped
+   * to, as the slider, configure_practice and get_passage count them. The MIDI's own bars were counted before,
+   * with the repeats played out and the pickups and endings as bars of their own: on a score with repeats, the
+   * weak measures of a session were not the measures of the score (#536). Undefined for a note the cursor does
+   * not show (it counts in the totals only).
+   */
+  private measureOf(note: Note): number | undefined {
+    const link = this.cursorService.midiTicksToOsmdCursorIndex.get(note.ticks);
+    return link ? link.osmdMeasure + 1 : undefined;
+  }
+
+  /** What went wrong in the current take: per hand, the wrong keys, early or late (see TakeMistakes). */
+  mistakes(): TakeMistakes {
+    this.settleTimed();
+    return this.mistakeLog.summary();
+  }
+
+  /** Wait mode: the pitches of the oldest onset still due. */
+  private duePitches(): number[] {
+    if (this.liveStatus.expectations.size === 0) return [];
+    const oldest = Math.min(...this.liveStatus.expectations.keys());
+    return Array.from(this.liveStatus.expectations.get(oldest) ?? [], (key) => key.midi);
   }
 
   /** The counters of the current take: everything since the last reset(). */
@@ -419,18 +463,21 @@ export class PlayerAssessService implements OnDestroy {
   }
 
   private countExpected(noteTimeStart: number, noteKey: NoteKey, note: Note): void {
-    const measure = measureOf(note);
+    const measure = this.measureOf(note);
     if (measure !== undefined) {
       this.measureOfKey.set(noteKey, measure);
       this.lastMeasure = measure;
     }
     this.liveStatus.total += 1;
     this.count('expected', measure, 1);
+    this.mistakeLog.expected(noteKey.hand);
     const onset = this.onsetNotes.get(noteTimeStart);
     if (onset) {
       onset.push(note);
+      this.onsetHands.get(noteTimeStart)?.push(noteKey.hand);
     } else {
       this.onsetNotes.set(noteTimeStart, [note]);
+      this.onsetHands.set(noteTimeStart, [noteKey.hand]);
     }
     if (!this.countedOnsets.has(noteTimeStart)) {
       this.countedOnsets.add(noteTimeStart);
@@ -447,10 +494,13 @@ export class PlayerAssessService implements OnDestroy {
     }
     this.onsetDueAt.delete(noteTimeStart);
     const notes = this.onsetNotes.get(noteTimeStart) ?? [];
+    const hands = this.onsetHands.get(noteTimeStart) ?? [];
     this.onsetNotes.delete(noteTimeStart);
+    this.onsetHands.delete(noteTimeStart);
     if (this.now() - due.at > GOOD_RANGE * 1000) {
       this.count('waits', due.measure, notes.length);
       this.lateNotes.push(...notes);
+      this.mistakeLog.late(hands);
     }
   }
 
@@ -487,6 +537,7 @@ export class PlayerAssessService implements OnDestroy {
     if (foundKey) {
       oldestValue.delete(foundKey);
       this.count('hit', this.measureOfKey.get(foundKey), 1);
+      this.mistakeLog.hit(foundKey.hand);
       if (oldestValue.size === 0) {
         this.liveStatus.expectations.delete(this.cachedOldestKey);
         this.onsetCompleted(this.cachedOldestKey);
@@ -537,6 +588,8 @@ export class PlayerAssessService implements OnDestroy {
       if (key.midi === midi && this.maybeRemovePitchFromExpectations(midi)) {
         // Played ahead of the score, not wrong: take back the wrong note counted when it was played
         this.count('wrong', key.measure, -1);
+        this.mistakeLog.retract(key.token);
+        this.mistakeLog.playedEarly();
         this.removeEarly(i);
         this.earlyListener(key.token, true);
         return;
@@ -552,6 +605,7 @@ export class PlayerAssessService implements OnDestroy {
     const keys = this.early.slice(0, this.earlyCount).map(({ midi, token, measure }) => ({ midi, token, measure }));
     for (const key of keys) {
       this.count('wrong', key.measure, -1);
+      this.mistakeLog.retract(key.token);
     }
     this.earlyCount = 0;
     return keys;
@@ -570,6 +624,7 @@ export class PlayerAssessService implements OnDestroy {
       slot.token = key.token;
       slot.measure = key.measure;
       this.count('wrong', key.measure, 1);
+      this.mistakeLog.wrongKey(key.midi, [], key.token);
     }
   }
 

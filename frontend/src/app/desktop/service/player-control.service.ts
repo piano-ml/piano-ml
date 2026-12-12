@@ -1,4 +1,5 @@
 import { Injectable, Injector, inject } from '@angular/core';
+import type { TakeMistakes } from './take-mistakes';
 import { Router } from '@angular/router';
 import { PracticeSessionRecorder } from './practice-session-recorder.service';
 
@@ -16,6 +17,8 @@ export type HandsMode = 'wait' | 'along';
 
 /** The take that just ended, before the server has it. */
 export interface LastTake {
+  /** What went wrong (the workbench adds it: per hand, wrong keys, early or late); absent when nothing was assessed */
+  mistakes?: TakeMistakes;
   /** ISO time the take started: tells two takes apart even when every count is the same */
   startedAt: string;
   measureStart: number;
@@ -110,7 +113,7 @@ export interface WorkbenchHandle {
   stop(): void;
 }
 
-export { accuracyOf, flowOf, lastTakeOf } from './take-stats';
+export { accuracyOf, flowOf, lastTakeOf, withMistakes } from './take-stats';
 
 /** The hands setting from the workbench's two "wait for" switches. */
 export function handsOf(waitForLeftHand: boolean, waitForRightHand: boolean): Hands {

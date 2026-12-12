@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import contract from './tools.generated.json';
 import { PlayerTools } from './player-tools';
 import { SelectionTools } from './selection-tools';
+import { KeyQuestionService } from '../keys/key-question.service';
 import { type ToolArgs, type ToolDefinition, ToolError, type ToolResult, ok, refused } from './tool';
 import { validateArgs } from './validate';
 
@@ -22,6 +23,7 @@ export const BROWSER_TOOLS: ToolDefinition[] = (contract as ToolDefinition[]).fi
 export class CoachToolRegistry {
   private readonly player = inject(PlayerTools);
   private readonly selection = inject(SelectionTools);
+  private readonly keyQuestions = inject(KeyQuestionService);
 
   readonly executors: Record<string, Executor> = {
     get_player_state: () => this.player.getPlayerState(),
@@ -34,6 +36,7 @@ export class CoachToolRegistry {
     wait_for_take_end: args => this.player.waitForTakeEnd(args),
     get_current_session: () => this.player.getCurrentSession(),
     navigate: args => this.selection.navigate(args),
+    ask_at_keyboard: args => this.keyQuestions.ask(args),
   };
 
   list(): ToolDefinition[] {

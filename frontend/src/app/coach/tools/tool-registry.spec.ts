@@ -16,7 +16,7 @@ describe('CoachToolRegistry', () => {
 
   it('has an executor for every browser tool of the contract, and none for any other name', () => {
     const browser = (contract as { name: string; runsIn: string }[]).filter(t => t.runsIn === 'browser').map(t => t.name);
-    expect(browser).toHaveLength(10);
+    expect(browser).toHaveLength(11);
     expect(Object.keys(registry.executors).sort()).toEqual([...browser].sort());
     expect(registry.list().map(t => t.name)).toEqual(browser);
     expect(BROWSER_TOOLS.every(t => t.inputSchema.additionalProperties === false)).toBe(true);

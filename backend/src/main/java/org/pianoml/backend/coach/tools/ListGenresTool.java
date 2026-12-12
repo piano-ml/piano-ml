@@ -6,13 +6,12 @@ import org.pianoml.backend.coach.CoachToolHandler;
 import org.pianoml.backend.entity.User;
 import org.pianoml.backend.model.*;
 import org.pianoml.backend.security.GrantPrincipal;
-import org.springframework.stereotype.Component;
 
 import java.util.*;
 
 /** Tool 18, list_genres: genres with their score counts. */
-@Component
-public class ListGenresTool implements CoachToolHandler {
+/* Not a registered tool since the merge of the library browsing tools: served through browse_library or get_composer. */
+class ListGenresTool implements CoachToolHandler {
 
   private final CoachRows rows;
   private final LibraryData library;

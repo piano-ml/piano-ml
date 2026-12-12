@@ -57,6 +57,15 @@ public class LibraryData {
       "No score with this " + (bySlug ? "slug" : "id") + ". Use search_scores to find one."));
   }
 
+  /** The MusicXML of a score of the library, empty when it has none. */
+  public Optional<byte[]> musicXml(ScoreApiInfo score) {
+    try {
+      return scores.getMusicXml(UUID.fromString(score.getId()));
+    } catch (java.io.IOException e) {
+      throw new CoachToolException("SCORE_UNREADABLE", "The score's file could not be read. Try again later.");
+    }
+  }
+
   /**
    * The id of the composer a name designates: an exact match (ignoring case) among the composers whose name
    * contains it, else the first of them. GET /score/search filters composers by id, not by name.

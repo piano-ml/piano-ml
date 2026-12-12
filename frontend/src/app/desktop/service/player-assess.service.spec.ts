@@ -10,14 +10,22 @@ import { GOOD_RANGE, PlayerAssessService } from './player-assess.service';
  */
 describe('PlayerAssessService', () => {
   let assess: PlayerAssessService;
-  let cursor: { midiTicksToOsmdCursorIndex: Map<number, number> };
+  let cursor: { midiTicksToOsmdCursorIndex: Map<number, { osmdIndex: number; osmdMeasure: number }> };
+  /** The cursor knows `ticks`: 480 ticks per measure in these fixtures, as the score's mapping places them. */
+  const known = (ticks: number) => {
+    if (!cursor.midiTicksToOsmdCursorIndex.has(ticks)) {
+      cursor.midiTicksToOsmdCursorIndex.set(ticks, { osmdIndex: ticks / 480, osmdMeasure: Math.floor(ticks / 480) });
+    }
+    return ticks;
+  };
 
   /** A score note at `ticks` (only notes the cursor knows can be expected). */
   const note = (midi: number, ticks = 0) => ({ midi, ticks }) as Note;
   const played = (midi: number, time = 0) => ({ note: midi, time, type: 'down' }) as unknown as MidiStateEvent;
 
   beforeEach(() => {
-    cursor = { midiTicksToOsmdCursorIndex: new Map([[0, 0], [480, 1], [960, 2]]) };
+    cursor = { midiTicksToOsmdCursorIndex: new Map() };
+    [0, 480, 960].forEach(known);
     TestBed.configureTestingModule({ providers: [{ provide: CursorService, useValue: cursor }] });
     assess = TestBed.inject(PlayerAssessService);
     assess.reset();
@@ -127,7 +135,7 @@ describe('PlayerAssessService', () => {
         const { badToken } = assess.getNewActual(0, played(60))!; // after the last onset: the next pass's first
         expect(assess.snapshot().wrong).toBe(1);
         const carried = assess.carryEarlyKeys();
-        expect(carried).toEqual([{ midi: 60, token: badToken, measure: undefined }]);
+        expect(carried).toEqual([{ midi: 60, token: badToken, measure: 1 }]);
         expect(assess.snapshot().wrong).toBe(0); // not wrong in the pass that ends
         assess.reset();
         assess.restoreEarlyKeys(carried);
@@ -191,8 +199,8 @@ describe('PlayerAssessService', () => {
 
   describe('play-along (timed expectations)', () => {
     let transport: number;
-    /** A score note in the 1-based `measure`. */
-    const at = (midi: number, measure = 1) => ({ midi, ticks: 0, bars: measure - 1 }) as Note;
+    /** A score note in the 1-based `measure` (its measure comes from the cursor's mapping of its ticks). */
+    const at = (midi: number, measure = 1) => ({ midi, ticks: known((measure - 1) * 480) }) as Note;
 
     beforeEach(() => {
       transport = 0;
@@ -314,6 +322,32 @@ describe('PlayerAssessService', () => {
     });
   });
 
+  describe('mistakes, for the coach', () => {
+    it('wait mode: a wrong key with the note due closest to it, per hand; a key played early is taken back', () => {
+      assess.learnExpectation(1, 2, note(66), 'rh'); // F#4 due
+      assess.getNewActual(1, played(65)); // F4: the sharp forgotten
+      assess.getNewActual(1, played(66));
+      const early = assess.getNewActual(1, played(67))!.badToken; // G4, before its note
+      assess.learnExpectation(2, 3, note(67, 480), 'rh'); // the note comes: G4 was played early
+      expect(early).not.toBeNull();
+      const mistakes = assess.mistakes();
+      expect(mistakes.wrongKeys).toEqual([{ played: 'F4', near: 'F#4', count: 1 }]);
+      expect(mistakes.hands.right).toMatchObject({ expected: 2, hit: 2 });
+      expect(mistakes.timing.early).toBe(1);
+    });
+
+    it('play-along: how far from its time each note was hit', () => {
+      const at = (midi: number) => ({ midi, ticks: 0 }) as Note;
+      assess.expectTimed(2, at(60), 'lh');
+      assess.expectTimed(3, at(62), 'lh');
+      assess.playTimed(2 + 0.1, 60); // 100 ms late
+      assess.playTimed(3 + 0.02, 62);
+      const mistakes = assess.mistakes();
+      expect(mistakes.timing.meanOffsetMs).toBe(60);
+      expect(mistakes.hands.left).toEqual({ expected: 2, hit: 2, late: 1 });
+    });
+  });
+
   it('reset() starts a fresh assessment', () => {
     assess.learnExpectation(1, 2, note(60), 'rh');
     assess.getNewActual(1, played(61, 1));
@@ -332,8 +366,8 @@ describe('PlayerAssessService', () => {
 
   describe('counters of a take (snapshot)', () => {
     let clock: number;
-    /** A score note in the 1-based `measure` (480 ticks per measure in this fixture). */
-    const inMeasure = (midi: number, measure: number, ticks = 0) => ({ midi, ticks, bars: measure - 1 + 0.25 }) as Note;
+    /** A score note in the 1-based `measure` (480 ticks per measure in this fixture), `ticks` into it. */
+    const inMeasure = (midi: number, measure: number, ticks = 0) => ({ midi, ticks: known((measure - 1) * 480 + (ticks % 480)) }) as Note;
 
     beforeEach(() => {
       clock = 1_000_000;
@@ -360,6 +394,15 @@ describe('PlayerAssessService', () => {
         ],
       });
       expect(assess.liveStatus.total).toBe(3);
+    });
+
+    it('counts measures as printed in the score, not as bars of the MIDI with its repeats played out (#536)', () => {
+      // The second time through a repeat: bar 40 of the MIDI, the score's measure 2
+      const repeated = { midi: 60, ticks: 40 * 480, bars: 39.5 } as Note;
+      cursor.midiTicksToOsmdCursorIndex.set(repeated.ticks, { osmdIndex: 7, osmdMeasure: 1 });
+      assess.learnExpectation(1, 2, repeated, 'rh');
+      assess.getNewActual(1, played(60));
+      expect(assess.snapshot().measures.map(({ measure }) => measure)).toEqual([2]);
     });
 
     it('a wrong note is counted in the measure being waited for', () => {

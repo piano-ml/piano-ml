@@ -1,0 +1,41 @@
+<div class="exercise-desc-card max-w-2xl mt-4" data-testid="coach-notes">
+  <div class="exercise-desc-section flex flex-col gap-2">
+    <div class="flex items-baseline justify-between gap-3">
+      <p class="field-label" i18n="@@coach.notes.title">Coach notes</p>
+      @if (notes().length > 0) {
+        @if (confirmingAll()) {
+          <span class="flex items-center gap-2">
+            <span class="text-xs text-neutral-400" i18n="@@coach.notes.deleteAll.confirm">Delete every note? Your coaches will forget them.</span>
+            <button type="button" class="link-primary text-xs" data-testid="coach-notes-delete-all-confirm" (click)="deleteAll()" i18n="@@coach.notes.deleteAll">Delete all</button>
+            <button type="button" class="link-primary text-xs" (click)="confirmingAll.set(false)" i18n="@@coach.grants.cancel">Cancel</button>
+          </span>
+        } @else {
+          <button type="button" class="link-primary text-xs" data-testid="coach-notes-delete-all" (click)="confirmingAll.set(true)" i18n="@@coach.notes.deleteAll">Delete all</button>
+        }
+      }
+    </div>
+    <p class="text-xs text-neutral-400" i18n="@@coach.notes.intro">What your AI coaches wrote down to remember about you. Coaches with the Coach notes permission read the newest ones at the start of each conversation.</p>
+    @if (error(); as message) {
+      <p class="text-error text-xs" role="alert">{{ message }}</p>
+    }
+  </div>
+  @if (loaded()) {
+    <div class="exercise-desc-section">
+      @if (notes().length === 0) {
+        <p class="text-xs text-neutral-500" data-testid="coach-notes-empty" i18n="@@coach.notes.empty">No notes yet.</p>
+      } @else {
+        <ul class="flex flex-col gap-3">
+          @for (note of notes(); track note.id) {
+            <li class="flex items-start justify-between gap-3" data-testid="coach-note">
+              <span class="flex flex-col gap-0.5 min-w-0">
+                <span class="text-sm text-neutral-200 break-words">{{ note.text }}</span>
+                <span class="text-xs text-neutral-500">{{ note.clientName }} · {{ date(note.createdAt) }}</span>
+              </span>
+              <button type="button" class="shrink-0 link-primary text-xs" data-testid="coach-note-delete" (click)="delete(note.id)" i18n="@@coach.notes.delete">Delete</button>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</div>
