@@ -82,7 +82,7 @@
     "@playwright/test": "^1.65.0",
     "@types/express": "^5.0.6",
     "@types/lodash": "^4.17.28",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "@vitest/browser-playwright": "^5.1.0",
     "@vitest/coverage-v8": "^5.1.0",
     "concurrently": "^10.0.7",
