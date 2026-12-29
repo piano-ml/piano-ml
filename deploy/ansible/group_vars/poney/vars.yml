@@ -25,3 +25,8 @@ sitemap_envs: [prod]
 # Environments deployed automatically when CI pushes new images of their image_tag (role autodeploy, every 2 min):
 # staging on each merge into develop, prod on each merge of a release PR into main. Remove one to deploy it by hand.
 autodeploy_envs: [staging, prod]
+
+# Host firewall (role firewall): SSH and the edge Caddy, plus alex-app.fr's remote assistance server (RustDesk OSS,
+# host network: 21115 NAT test, 21116 IDs over TCP and UDP, 21117 relay; e-actes.app deploy/rustdesk/).
+firewall_tcp_ports: [22, 80, 443, "21115-21117"]
+firewall_udp_ports: [443, 21116]
